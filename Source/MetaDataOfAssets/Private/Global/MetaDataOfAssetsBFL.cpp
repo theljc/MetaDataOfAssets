@@ -2,6 +2,7 @@
 
 #include "Global/MetaDataOfAssetsBFL.h"
 #include "EditorAssetLibrary.h"
+#include "Components/ListView.h"
 
 
 bool UMetaDataOfAssetsBFL::IsNameValid(const FString& InStr)
@@ -97,13 +98,18 @@ TArray<FName> UMetaDataOfAssetsBFL::CalcIntersectionOfMetaData(const TArray<UObj
 	return Result.Array();
 }
 
-TMap<int32, UObject*> UMetaDataOfAssetsBFL::SortMapByKeyAsc(const TMap<int32, UObject*>& SourceMap)
+TMap<int32, UObject*> UMetaDataOfAssetsBFL::SortMapByKeyAsc(const TMap<int32, UObject*>& InSourceMap)
 {
-	TMap<int32, UObject*> Result = SourceMap;
+	TMap<int32, UObject*> Result = InSourceMap;
 	Result.KeySort([](const int32 A, const int32 B)
 	{
 		return A < B;
 	});
 	
 	return Result;
+}
+
+UUserWidget* UMetaDataOfAssetsBFL::GetEntryWidgetFromItem(const UListView* InListView, const UObject* InItem)
+{
+	return InListView->GetEntryWidgetFromItem(InItem);
 }

@@ -254,7 +254,10 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 		}
 	}
 	
-	RemoveTagFromRegisteredTags(TagsToRemove, InAsset);
+	if (!TagsToRemove.IsEmpty())
+	{
+		RemoveTagFromRegisteredTags(TagsToRemove, InAsset);
+	}
 
 	// 只添加真实新增的 Tag
 	bool bValueChanged = false;
@@ -291,7 +294,10 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 		}
 	}
 	
-	AddTagToRegisteredTags(TagsToAdd, InAsset);
+	if (!TagsToAdd.IsEmpty())
+	{
+		AddTagToRegisteredTags(TagsToAdd, InAsset);
+	}
 
 	// 最后使用真实元数据覆盖快照
 	FAssetMetaDataState& NewTagMap = AssetTagStates.FindOrAdd(AssetPath);
@@ -377,14 +383,20 @@ void UEUSS_MetaDataManager::OnAssetMoved(
 
 void UEUSS_MetaDataManager::AddMetaData(UObject* InAsset, const TArray<FName>& InTagToAdd, const TArray<FString>& InValueToAdd)
 {
-	if (!IsValid(InAsset) || InTagToAdd.Num() == 0)
+	if (!IsValid(InAsset) ||
+		InTagToAdd.Num() == 0 ||
+		InTagToAdd.Num() != InValueToAdd.Num())
 	{
-		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 数组为空"), __FUNCTION__);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组无效"), __FUNCTION__);
 		return;
 	}
 
 	// 计算元数据快照
 	CalcAssetTagStateBaseline(InAsset);
+
+	// 同时使用该 Map 判断键是否重复
+	TMap<FName, FString> CurrentMetaData =
+		UEditorAssetLibrary::GetMetadataTagValues(InAsset);
 
 	for (int32 Index = 0; Index < InTagToAdd.Num(); ++Index)
 	{
@@ -393,12 +405,14 @@ void UEUSS_MetaDataManager::AddMetaData(UObject* InAsset, const TArray<FName>& I
 		
 		FString Value = InValueToAdd[Index];
 		
-		FString CurrentValue = UEditorAssetLibrary::GetMetadataTag(InAsset, Tag);
-		// 不重复添加
-		if (!CurrentValue.IsEmpty() && CurrentValue.Equals(Value)) continue;
+		const FString* CurrentValue = CurrentMetaData.Find(Tag);
+		// 键和值都相同则不重复添加
+		if (CurrentValue && CurrentValue->Equals(Value)) continue;
 		
 		// 添加元数据
 		UEditorAssetLibrary::SetMetadataTag(InAsset, Tag, Value);
+		// 添加到 Map（不影响实际的元数据），用于判断传入的键是否有重复
+		CurrentMetaData.Add(Tag, Value);
 	}
 	
 	// 同步资产
@@ -407,14 +421,19 @@ void UEUSS_MetaDataManager::AddMetaData(UObject* InAsset, const TArray<FName>& I
 
 void UEUSS_MetaDataManager::ModifyMetaData(UObject* InAsset, const TArray<FName>& InTagToModify, const TArray<FString>& InValueToModify)
 {
-	if (!IsValid(InAsset) || InTagToModify.Num() == 0)
+	if (!IsValid(InAsset) ||
+		InTagToModify.Num() == 0 ||
+		InTagToModify.Num() != InValueToModify.Num())
 	{
-		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 数组为空"), __FUNCTION__);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组无效"), __FUNCTION__);
 		return;
 	}
 	
 	// 计算元数据快照
 	CalcAssetTagStateBaseline(InAsset);
+
+	TMap<FName, FString> CurrentMetaData =
+		UEditorAssetLibrary::GetMetadataTagValues(InAsset);
 
 	for (int32 Index = 0; Index < InTagToModify.Num(); ++Index)
 	{
@@ -423,12 +442,13 @@ void UEUSS_MetaDataManager::ModifyMetaData(UObject* InAsset, const TArray<FName>
 		
 		FString Value = InValueToModify[Index];
 		
-		FString CurrentValue = UEditorAssetLibrary::GetMetadataTag(InAsset, Tag);
-		// 值相同则不修改
-		if (!CurrentValue.IsEmpty() && CurrentValue.Equals(Value)) continue;
+		const FString* CurrentValue = CurrentMetaData.Find(Tag);
+		// 键不存在或值相同则不修改
+		if (!CurrentValue || CurrentValue->Equals(Value)) continue;
 		
 		// 修改元数据
 		UEditorAssetLibrary::SetMetadataTag(InAsset, Tag, Value);
+		CurrentMetaData.Add(Tag, Value);
 	}
 	
 	// 同步资产

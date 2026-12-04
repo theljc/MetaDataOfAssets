@@ -6,6 +6,9 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "MetaDataOfAssetsBFL.generated.h"
 
+class UListView;
+class UUserWidget;
+
 
 /**
  * 本插件使用的蓝图函数库
@@ -38,6 +41,10 @@ public:
 	
 	// 按 Key 升序排序 Map
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
-	static TMap<int32, UObject*> SortMapByKeyAsc(const TMap<int32, UObject*>& SourceMap);
+	static TMap<int32, UObject*> SortMapByKeyAsc(const TMap<int32, UObject*>& InSourceMap);
+	
+	// 从 ListView 中根据 Item 获取 Entry Widget，Entry Widget 未创建则返回 nullptr
+	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
+	static UUserWidget* GetEntryWidgetFromItem(const UListView* InListView, const UObject* InItem);
 	
 };
