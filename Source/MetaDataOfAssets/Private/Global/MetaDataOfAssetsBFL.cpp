@@ -9,6 +9,7 @@ bool UMetaDataOfAssetsBFL::IsNameValid(const FString& InStr)
 {
 	if (InStr.IsEmpty()
 		|| IsStringOutOfNameSize(InStr)
+		|| FName(InStr).IsNone()
 		|| !IsStringCharValid(InStr)) return false;
 
 	return true;
