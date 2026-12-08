@@ -222,6 +222,16 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 	if (!IsValid(InAsset)) return Result;
 
 	TMap<FName, FString> ObjectMetaDataMap = UEditorAssetLibrary::GetMetadataTagValues(InAsset);
+
+	// 每次同步都确保当前对象的元数据 Tag 已注册
+	// 用户可以手动移除或添加 MetaDataTagsForAssetRegistry
+	// 这里只补齐缺失项，不会覆盖或删除用户额外添加的 Tag
+	TArray<FName> CurrentMetaDataTags;
+	ObjectMetaDataMap.GetKeys(CurrentMetaDataTags);
+	if (AddTagToAssetRegistry(CurrentMetaDataTags))
+	{
+		Result.bRegistryTagsChanged = true;
+	}
 	
 	// 构建 FSoftObjectPath
 	FSoftObjectPath AssetPath(InAsset);
@@ -678,34 +688,43 @@ void UEUSS_MetaDataManager::RemoveTagFromRegisteredTags(const TArray<FName>& InT
 	OnMetaDataDeleted.Broadcast(InAsset);
 }
 
-void UEUSS_MetaDataManager::AddTagToAssetRegistry(const TArray<FName>& InTagToAdd)
+bool UEUSS_MetaDataManager::AddTagToAssetRegistry(const TArray<FName>& InTagToAdd)
 {
 	// 获得 UAssetManagerSettings
 	UAssetManagerSettings* Settings = GetMutableDefault<UAssetManagerSettings>();
 	if (!Settings)
 	{
 		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : UAssetManagerSettings 无效"), __FUNCTION__);
-		return;
+		return false;
 	}
+
+	bool bSettingsChanged = false;
+	bool bGlobalChanged = false;
+	TSet<FName>& GlobalTagsForAssetRegistry = UObject::GetMetaDataTagsForAssetRegistry();
 
 	for (int i = 0; i < InTagToAdd.Num(); ++i)
 	{
-		// 标签不存在才添加
-		if (Settings->MetaDataTagsForAssetRegistry.Contains(InTagToAdd[i])) continue;
+		if (InTagToAdd[i].IsNone()) continue;
 		
-		// 添加到配置源
-		Settings->MetaDataTagsForAssetRegistry.Add(InTagToAdd[i]);
+		if (!Settings->MetaDataTagsForAssetRegistry.Contains(InTagToAdd[i]))
+		{
+			Settings->MetaDataTagsForAssetRegistry.Add(InTagToAdd[i]);
+			bSettingsChanged = true;
+		}
 		
-		// 添加到全局缓存
-		TSet<FName>& GlobalTagsForAssetRegistry = UObject::GetMetaDataTagsForAssetRegistry();
 		if (!GlobalTagsForAssetRegistry.Contains(InTagToAdd[i]))
 		{
 			GlobalTagsForAssetRegistry.Add(InTagToAdd[i]);
+			bGlobalChanged = true;
 		}
 	}
 
-	// 更新配置文件
-	Settings->TryUpdateDefaultConfigFile();
+	if (bSettingsChanged)
+	{
+		Settings->TryUpdateDefaultConfigFile();
+	}
+
+	return bGlobalChanged;
 }
 
 void UEUSS_MetaDataManager::RemoveTagFromAssetRegistry(const TArray<FName>& InTagToRemove)
@@ -717,22 +736,21 @@ void UEUSS_MetaDataManager::RemoveTagFromAssetRegistry(const TArray<FName>& InTa
 		return;
 	}
 
+	bool bSettingsChanged = false;
+	TSet<FName>& GlobalTagsForAssetRegistry = UObject::GetMetaDataTagsForAssetRegistry();
+
 	for (int i = 0; i < InTagToRemove.Num(); ++i)
 	{
-		// 标签存在才移除
-		if (!Settings->MetaDataTagsForAssetRegistry.Contains(InTagToRemove[i])) continue;
-		
-		// 从配置源移除
-		Settings->MetaDataTagsForAssetRegistry.Remove(InTagToRemove[i]);
-
-		// 从全局缓存移除
-		TSet<FName>& GlobalTagsForAssetRegistry = UObject::GetMetaDataTagsForAssetRegistry();
-		if (GlobalTagsForAssetRegistry.Contains(InTagToRemove[i]))
+		if (Settings->MetaDataTagsForAssetRegistry.Remove(InTagToRemove[i]) > 0)
 		{
-			GlobalTagsForAssetRegistry.Remove(InTagToRemove[i]);
+			bSettingsChanged = true;
 		}
+
+		GlobalTagsForAssetRegistry.Remove(InTagToRemove[i]);
 	}
 	
-	// 更新配置文件
-	Settings->TryUpdateDefaultConfigFile();
+	if (bSettingsChanged)
+	{
+		Settings->TryUpdateDefaultConfigFile();
+	}
 }

@@ -136,8 +136,8 @@ private:
 	// 从资产注册表移除标签
 	void RemoveTagFromRegisteredTags(const TArray<FName>& InTagToRemove, UObject* InAsset);
 	
-	// 注册标签到全局资产注册表
-	void AddTagToAssetRegistry(const TArray<FName>& InTagToAdd);
+	// 确保标签同时存在于项目设置和全局资产注册表，返回全局集合是否发生变化
+	bool AddTagToAssetRegistry(const TArray<FName>& InTagToAdd);
 
 	// 从资产注册表中移除
 	void RemoveTagFromAssetRegistry(const TArray<FName>& InTagToRemove);

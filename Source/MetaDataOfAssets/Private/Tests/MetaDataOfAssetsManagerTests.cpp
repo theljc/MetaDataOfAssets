@@ -11,6 +11,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "EditorAssetLibrary.h"
+#include "Engine/AssetManagerSettings.h"
 #include "Engine/DataTable.h"
 #include "MetaData/EUSS_MetaDataManager.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
@@ -68,6 +69,40 @@ namespace MetaDataOfAssetsTest
 	private:
 		UPackage* Package = nullptr;
 		UObject* Asset = nullptr;
+	};
+
+	class FAssetManagerMetadataTagsSnapshot
+	{
+	public:
+		FAssetManagerMetadataTagsSnapshot()
+			: Settings(GetMutableDefault<UAssetManagerSettings>())
+			, OriginalGlobalTags(
+				UObject::GetMetaDataTagsForAssetRegistry())
+		{
+			if (Settings)
+			{
+				OriginalSettingsTags =
+					Settings->MetaDataTagsForAssetRegistry;
+			}
+		}
+
+		~FAssetManagerMetadataTagsSnapshot()
+		{
+			if (Settings)
+			{
+				Settings->MetaDataTagsForAssetRegistry =
+					OriginalSettingsTags;
+				Settings->TryUpdateDefaultConfigFile();
+			}
+
+			UObject::GetMetaDataTagsForAssetRegistry() =
+				OriginalGlobalTags;
+		}
+
+	private:
+		UAssetManagerSettings* Settings = nullptr;
+		TSet<FName> OriginalSettingsTags;
+		TSet<FName> OriginalGlobalTags;
 	};
 }
 
@@ -239,6 +274,84 @@ bool FMetaDataOfAssetsMetaDataTest::RunTest(const FString& Parameters)
 			TEXT("新增键的值应为空字符串"),
 			NewEmptyValue->IsEmpty());
 	}
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMetaDataOfAssetsAssetRegistryTagRepairTest,
+	"MetaDataOfAssets.Unit.MetaData.AssetRegistryTagRepair",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMetaDataOfAssetsAssetRegistryTagRepairTest::RunTest(
+	const FString& Parameters)
+{
+	MetaDataOfAssetsTest::FAssetManagerMetadataTagsSnapshot TagsSnapshot;
+	UAssetManagerSettings* Settings =
+		GetMutableDefault<UAssetManagerSettings>();
+	if (!Settings)
+	{
+		AddError(TEXT("UAssetManagerSettings 无效"));
+		return false;
+	}
+
+	UEUSS_MetaDataManager* Manager =
+		NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
+	if (!Manager)
+	{
+		AddError(TEXT("创建 UEUSS_MetaDataManager 失败"));
+		return false;
+	}
+	Manager->bAllowManageAssetRegistryTagsDelete = false;
+
+	MetaDataOfAssetsTest::FTransientMetadataAsset TestAsset;
+	UObject* Asset = TestAsset.GetAsset();
+	if (!IsValid(Asset))
+	{
+		AddError(TEXT("创建测试资产失败"));
+		return false;
+	}
+
+	const FString GuidString =
+		FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FName MetadataTag(
+		*FString::Printf(TEXT("MetaDataOfAssets_Test_%s"), *GuidString));
+	const FName ManualTag(
+		*FString::Printf(TEXT("MetaDataOfAssets_Manual_%s"), *GuidString));
+
+	TestAsset.SetMetadata(MetadataTag, TEXT("Value"));
+
+	// 模拟用户手动添加的 Tag，同步时不能删除
+	Settings->MetaDataTagsForAssetRegistry.Add(ManualTag);
+	UObject::GetMetaDataTagsForAssetRegistry().Add(ManualTag);
+
+	// 第一次同步注册元数据对应的 Tag
+	Manager->SyncAsset(Asset);
+	TestTrue(
+		TEXT("首次同步应注册元数据 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(MetadataTag));
+	TestTrue(
+		TEXT("首次同步应更新全局 Tag 集合"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(MetadataTag));
+
+	// 模拟用户从编辑器设置和全局集合中手动移除插件 Tag
+	Settings->MetaDataTagsForAssetRegistry.Remove(MetadataTag);
+	UObject::GetMetaDataTagsForAssetRegistry().Remove(MetadataTag);
+
+	// 对象元数据没变，再次同步也应补齐缺失的 Tag
+	Manager->SyncAsset(Asset);
+	TestTrue(
+		TEXT("再次同步应恢复被手动移除的元数据 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(MetadataTag));
+	TestTrue(
+		TEXT("再次同步应恢复全局集合中的元数据 Tag"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(MetadataTag));
+	TestTrue(
+		TEXT("同步不应删除用户手动添加的设置 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(ManualTag));
+	TestTrue(
+		TEXT("同步不应删除用户手动添加的全局 Tag"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(ManualTag));
 
 	return true;
 }
