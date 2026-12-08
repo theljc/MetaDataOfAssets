@@ -10,8 +10,9 @@
 	"DocsURL": "https://github.com/theljc/MetaDataPlugin",
 	"MarketplaceURL": "https://www.fab.com/portal/listings/0563efa9-7cc3-4e39-b23f-90fe9b7be790",
 	"SupportURL": "https://github.com/theljc/MetaDataPlugin/issues",
+	"EnabledByDefault": true,
 	"CanContainContent": true,
-	"IsBetaVersion": false,
+	"IsBetaVersion": true,
 	"IsExperimentalVersion": false,
 	"Installed": false,
 	"Modules": [
