@@ -23,7 +23,7 @@ protected:
 
 public:
 	
-// IWidgetInterface
+// Begin IWidgetInterface
 	virtual void OnOpen_Implementation(const FInstancedStruct& Params) override;
 	
 	virtual void OnClose_Implementation() override;

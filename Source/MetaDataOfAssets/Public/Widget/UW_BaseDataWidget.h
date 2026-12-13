@@ -21,7 +21,9 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-// IWidgetInterface
+public:
+	
+// Begin IWidgetInterface
 	virtual void OnOpen_Implementation(const FInstancedStruct& Params) override;
 	
 	virtual void OnClose_Implementation() override;

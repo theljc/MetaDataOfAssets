@@ -79,7 +79,7 @@ public:
 		}
 	}
 
-// INotificationWidget interface
+// Begin INotificationWidget interface
 	virtual void OnSetCompletionState(SNotificationItem::ECompletionState) override
 	{}
 
