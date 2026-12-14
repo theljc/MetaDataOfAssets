@@ -13,7 +13,7 @@
 #include "EditorAssetLibrary.h"
 #include "Engine/AssetManagerSettings.h"
 #include "Engine/DataTable.h"
-#include "MetaData/EUSS_MetaDataManager.h"
+#include "Manager/EUSS_MetaDataManager.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
 #include "UObject/MetaData.h"
 #include "UObject/Package.h"

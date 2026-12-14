@@ -8,9 +8,9 @@
 #include "Engine/StreamableManager.h"
 #include "Global/MetaDataOfAssetsGlobal.h"
 #include "Log/MetaDataOfAssetsLogChannel.h"
-#include "MetaData/EUSS_MetaDataManager.h"
+#include "Manager/EUSS_MetaDataManager.h"
 #include "Task/SProgressBarNotification_ScanAsset.h"
-#include "Widget/EUSS_WidgetManager.h"
+#include "Manager/EUSS_WidgetManager.h"
 #include "Misc/ScopeExit.h"
 
 

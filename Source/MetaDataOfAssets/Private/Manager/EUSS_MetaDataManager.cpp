@@ -1,6 +1,6 @@
 // Copyright 2026 ljc. All rights reserved.
 
-#include "MetaData/EUSS_MetaDataManager.h"
+#include "Manager/EUSS_MetaDataManager.h"
 #include "EditorAssetLibrary.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
 #include "AssetRegistry/AssetRegistryModule.h"

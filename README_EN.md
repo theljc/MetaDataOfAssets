@@ -120,16 +120,17 @@ MetaDataOfAssets/
 		EUW_MainWidget.uasset	# Main widget asset
 		Widget/					# Contains all child widgets
 		Data/					# Contains all data
+		Other/					# Contains an asset named AAU_SetaData
 		Localization/			# Plugin-related localization data
 	Source/MetaDataOfAssets/
 		Command/				# Defines plugin commands
 		Style/					# Defines plugin styles
 		Log/					# Custom log category
 		Global/					# Global properties
-		MetaData/				# Contains MetaDataManager, which handles metadata
+		Manager/				# Contains management classes
 		Settings/				# Configurable properties in Project Settings
 		Task/					# Asset synchronization tasks
-		Widget/					# Contains the widget manager and widget base classes
+		Widget/					# Contains classes related to widgets
 ```
 
 ### Extension Guidelines

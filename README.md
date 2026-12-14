@@ -118,18 +118,19 @@ MetaDataOfAssets/
 	Config/						# 本插件相关的配置
 	Content/
 		EUW_MainWidget.uasset	# 主控件资产
-		Widget/					# 包含所有子控件
+		Widget/					# 包含所有控件
 		Data/					# 包含所有数据
+		Other/					# 包含一个 AAU_MetaData 资产
 		Localization/			# 本插件相关的本地化数据
 	Source/MetaDataOfAssets/
 		Command/				# 定义插件命令
 		Style/					# 定义插件样式
-		Log/					# 自定义 Log 分类
+		Log/					# 自定义日志分类
 		Global/					# 全局属性
-		MetaData/				# 包含 MetaDataManager，处理元数据相关
+		Manager/				# 包含管理类
 		Settings/				# 项目设置中的可配置属性
 		Task/					# 资产同步任务
-		Widget/					# 包含控件管理类与控件基类
+		Widget/					# 包含控件相关类
 ```
 
 ### 扩展建议

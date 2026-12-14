@@ -1,6 +1,6 @@
 // Copyright 2026 ljc. All rights reserved.
 
-#include "Widget/EUSS_WidgetManager.h"
+#include "Manager/EUSS_WidgetManager.h"
 #include "Widget/WidgetInterface_MetaDataOfAssets.h"
 #include "Blueprint/UserWidget.h"
 #include "Editor.h"

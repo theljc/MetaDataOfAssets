@@ -1,7 +1,7 @@
 // Copyright 2026 ljc. All rights reserved.
 
 #include "Widget/EUW_BaseUtilityWidget.h"
-#include "Widget/EUSS_WidgetManager.h"
+#include "Manager/EUSS_WidgetManager.h"
 #include "Editor.h"
 #include "Global/MetaDataOfAssetsGlobal.h"
 #include "Log/MetaDataOfAssetsLogChannel.h"
