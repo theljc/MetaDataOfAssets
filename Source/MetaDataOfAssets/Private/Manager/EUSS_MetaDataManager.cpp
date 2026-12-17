@@ -223,9 +223,10 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 
 	TMap<FName, FString> ObjectMetaDataMap = UEditorAssetLibrary::GetMetadataTagValues(InAsset);
 
-	// 每次同步都确保当前对象的元数据 Tag 已注册
-	// 用户可以手动移除或添加 MetaDataTagsForAssetRegistry
-	// 这里只补齐缺失项，不会覆盖或删除用户额外添加的 Tag
+	/**
+	 * 每次同步都确保当前资产的元数据 Tag 已注册 
+	 * 确保即使手动添加或移除 MetaDataTagsForAssetRegistry，也不会影响元数据的同步
+	 */
 	TArray<FName> CurrentMetaDataTags;
 	ObjectMetaDataMap.GetKeys(CurrentMetaDataTags);
 	if (AddTagToAssetRegistry(CurrentMetaDataTags))
@@ -249,6 +250,7 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 	}
 
 	// 只移除真实删除的 Tag
+	bool bAnyMetaDataDeleted = false;
 	TArray<FName> TagsToRemove;
 	for (const TPair<FName, FString>& Previous : PreviousMetaData)
 	{
@@ -256,7 +258,8 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 		{
 			Result.bRegistryTagsChanged = true;
 			Result.bAssetChanged |= bHadExistingState;
-
+			bAnyMetaDataDeleted = true;
+			
 			if (PreviousCountedTags.Contains(Previous.Key))
 			{
 				TagsToRemove.Add(Previous.Key);
@@ -270,7 +273,7 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 	}
 
 	// 只添加真实新增的 Tag
-	bool bValueChanged = false;
+	bool bAnyMetaDataModified = false;
 	TSet<FName> CurrentCountedTags;
 	TArray<FName> TagsToAdd;
 	for (const TPair<FName, FString>& Current : ObjectMetaDataMap)
@@ -297,7 +300,7 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 
 			if (*PreviousValue != Current.Value)
 			{
-				bValueChanged = true;
+				bAnyMetaDataModified = true;
 				Result.bAssetChanged = true;
 				Result.bRegistryTagsChanged = true;
 			}
@@ -314,11 +317,16 @@ FMetaDataUpdateResult UEUSS_MetaDataManager::UpdateAssetTagStates(UObject* InAss
 	NewTagMap.MetaDataSnapshot = MoveTemp(ObjectMetaDataMap);
 	NewTagMap.CountedTags = MoveTemp(CurrentCountedTags);
 
-	if (bValueChanged)
+	if (bAnyMetaDataModified)
 	{
 		OnMetaDataModified.Broadcast(InAsset);
 	}
-
+	
+	if (bAnyMetaDataDeleted)
+	{
+		OnMetaDataDeleted.Broadcast(InAsset);
+	}
+	
 	return Result;
 }
 
@@ -397,7 +405,7 @@ void UEUSS_MetaDataManager::AddMetaData(UObject* InAsset, const TArray<FName>& I
 		InTagToAdd.Num() == 0 ||
 		InTagToAdd.Num() != InValueToAdd.Num())
 	{
-		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组无效"), __FUNCTION__);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组数量不匹配"), __FUNCTION__);
 		return;
 	}
 
@@ -435,7 +443,7 @@ void UEUSS_MetaDataManager::ModifyMetaData(UObject* InAsset, const TArray<FName>
 		InTagToModify.Num() == 0 ||
 		InTagToModify.Num() != InValueToModify.Num())
 	{
-		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组无效"), __FUNCTION__);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Asset 无效或 Tag 与 Value 数组数量不匹配"), __FUNCTION__);
 		return;
 	}
 	
@@ -480,8 +488,11 @@ void UEUSS_MetaDataManager::DeleteMetaData(UObject* InAsset, const TArray<FName>
 	{
 		FName Tag = InTagToDelete[Index];
 		if (Tag.IsNone()) continue;
+		
+		TMap<FName, FString> CurrentMetaData =
+				UEditorAssetLibrary::GetMetadataTagValues(InAsset);
 		// 如果 Tag 不存在则不删除
-		if (UEditorAssetLibrary::GetMetadataTag(InAsset, Tag).IsEmpty()) continue;
+		if (!CurrentMetaData.Contains(Tag)) continue;
 		
 		// 删除元数据
 		UEditorAssetLibrary::RemoveMetadataTag(InAsset, Tag);
@@ -557,12 +568,12 @@ void UEUSS_MetaDataManager::CopyMetaData(const TArray<UObject*> InSourceAsset, c
 		if (bTargetChanged)
 		{
 			SyncAsset(TargetAssetObj);
-		}
 
-		// 每对源资产和目标资产都触发广播
-		for (const TPair<UObject*, TMap<FName, FString>>& Source : ValidSources)
-		{
-			OnMetaDataCopied.Broadcast(Source.Key, TargetAssetObj);
+			// 每对源资产和目标资产都触发广播
+			for (const TPair<UObject*, TMap<FName, FString>>& Source : ValidSources)
+			{
+				OnMetaDataCopied.Broadcast(Source.Key, TargetAssetObj);
+			}
 		}
 	}
 }
@@ -649,13 +660,9 @@ void UEUSS_MetaDataManager::RemoveTagFromRegisteredTags(const TArray<FName>& InT
 	}
 	
 	// 仅添加模式，不从 AssetRegistry 中移除
-	if (!bAllowManageAssetRegistryTagsDelete)
-	{
-		OnMetaDataDeleted.Broadcast(InAsset);
-		return;
-	}
+	if (!bAllowManageAssetRegistryTagsDelete) return;
 
-	bool bNeedToRemove = false;
+	TArray<FName> TagsToRemove;
 	for (int i = 0; i < InTagToRemove.Num(); ++i)
 	{
 		// 获得当前 Tag 的引用计数
@@ -675,17 +682,15 @@ void UEUSS_MetaDataManager::RemoveTagFromRegisteredTags(const TArray<FName>& InT
 		if (Count == 0)
 		{
 			RegisteredTags.Remove(InTagToRemove[i]);
-			bNeedToRemove = true;
+			TagsToRemove.Add(InTagToRemove[i]);
 		}
 	}
 	
-	if (bNeedToRemove)
+	if (TagsToRemove.Num() > 0)
 	{
 		// 引用计数归零，从 AssetRegistry 中删除
-		RemoveTagFromAssetRegistry(InTagToRemove);
+		RemoveTagFromAssetRegistry(TagsToRemove);
 	}
-
-	OnMetaDataDeleted.Broadcast(InAsset);
 }
 
 bool UEUSS_MetaDataManager::AddTagToAssetRegistry(const TArray<FName>& InTagToAdd)

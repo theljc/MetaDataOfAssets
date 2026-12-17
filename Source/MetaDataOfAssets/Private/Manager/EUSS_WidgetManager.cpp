@@ -204,11 +204,15 @@ bool UEUSS_WidgetManager::RegisterTab_Custom(const FEUWTabSpawnContext& InSpawnC
 		TSharedPtr<FTabManager> LevelEditorTabManager = LevelEditorModule.GetLevelEditorTabManager();
 		if (!LevelEditorTabManager.IsValid()) return false;
 
+		UEditorUtilityWidgetBlueprint* Blueprint = InSpawnContext.Blueprint.Get();
+		if (!Blueprint) return false;
+		
 		// 是否已注册
 		if (!LevelEditorTabManager->HasTabSpawner(InSpawnContext.TabID))
 		{
-			UEditorUtilityWidgetBlueprint* Blueprint = InSpawnContext.Blueprint.Get();
-			if (!Blueprint) return false;
+			const FText TabDisplayName = Blueprint->GeneratedClass
+				? Blueprint->GeneratedClass->GetDisplayNameText()
+				: FText::FromString(FName::NameToDisplayString(Blueprint->GetName(), false));
 
 			// 注册 TabSpawner，绑定自定义生成 Tab 的回调函数
 			LevelEditorTabManager->RegisterTabSpawner(
@@ -219,16 +223,17 @@ bool UEUSS_WidgetManager::RegisterTab_Custom(const FEUWTabSpawnContext& InSpawnC
 					InSpawnContext.TabID
 				)
 			)
-			.SetDisplayName(Blueprint->GetTabDisplayName())
+			.SetDisplayName(TabDisplayName)
 			.SetMenuType(ETabSpawnerMenuType::Hidden);	// 在 Tools 分类中隐藏此控件
 
 			Blueprint->SetRegistrationName(InSpawnContext.TabID);
-			RegisteredTabs.Add(InSpawnContext.TabID, Blueprint);
-
-			// 用于保存由本插件注册的 TabID
-			RegisteredTabID.Add(InSpawnContext.TabID);
 		}
-
+		
+		RegisteredTabs.Add(InSpawnContext.TabID, Blueprint);
+		
+		// 用于保存由本插件注册的 TabID
+		RegisteredTabID.Add(InSpawnContext.TabID);
+		
 		return true;
 	}
 	
@@ -428,6 +433,32 @@ void UEUSS_WidgetManager::AddToChildNode(UUserWidget* InParentWidget, UUserWidge
 	// 找到或创建父节点和子节点
 	UEuwTreeNode* ParentNode = CreateOrFindTreeNode(InParentWidget);
 	UEuwTreeNode* ChildNode = CreateOrFindTreeNode(InChildWidget);
+	
+	// 防止形成控件树环
+	TSet<UEuwTreeNode*> Visited;
+	UEuwTreeNode* Ancestor = ParentNode;
+	while (Ancestor && Ancestor->Parent.IsValid())
+	{
+		Ancestor = Ancestor->Parent.Get();
+		
+		bool bAlreadyInSet = false;
+		Visited.Add(Ancestor, &bAlreadyInSet);
+		// 已形成环或失效，停止向上
+		if (!Ancestor || bAlreadyInSet) break;
+		
+		if (Ancestor == ChildNode)
+		{
+			UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] : 无法建立 %s -> %s 父子关系"),
+				__FUNCTION__, *InParentWidget->GetName(), *InChildWidget->GetName());
+			return;
+		}
+	}
+
+	// 如果 ChildNode 原本挂在别的父节点下，先移除，避免多重父引用
+	if (UEuwTreeNode* OldParent = ChildNode->Parent.Get())
+	{
+		OldParent->Children.Remove(ChildNode);
+	}
 	
 	// 防止把自己加为自己子节点
 	if (ParentNode == ChildNode) return;
