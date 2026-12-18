@@ -2,7 +2,7 @@ Binaries
 DerivedDataCache
 Intermediate
 Saved
-Content\Tests
+Content/Tests/
 .vscode
 .vs
 *.VC.db
