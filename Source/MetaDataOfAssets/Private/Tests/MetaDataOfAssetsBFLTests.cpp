@@ -1,9 +1,7 @@
 // Copyright 2026 ljc. All rights reserved.
 
 /**
- * 使用 powershell
- * cd "本插件根目录"
- * powershell -ExecutionPolicy Bypass -File .\Tests\RunTests.ps1 -EngineRoot "引擎的安装路径" -TestFilter "MetaDataOfAssets.Unit.BFL"
+ * 使用方法参照 "MetaDataOfAssets\Tests\AutomationTest\README.md"
  */
 
 #include "Misc/AutomationTest.h"
