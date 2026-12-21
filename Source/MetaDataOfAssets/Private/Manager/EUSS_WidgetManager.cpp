@@ -584,6 +584,7 @@ TSharedRef<SDockTab> UEUSS_WidgetManager::OnSpawnEUWTab(const FSpawnTabArgs& InA
 		RemoveFrom_WidgetToTabName(Widget);
 		RemoveFromActiveWidgets(Widget);
 		RemoveNodeFromTree(Widget);
+		
 		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : Widget 未实现接口"), __FUNCTION__);
 		return SNew(SDockTab).TabRole(ETabRole::NomadTab);
 	}

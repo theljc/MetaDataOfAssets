@@ -43,8 +43,6 @@ cd "<插件名>\Tests\GenerateTestAssets"
 
 ```text
 RegenerateTestAssets.bat -Counts "100,1000" -Heavy "100" -LargeRows "10000" -SkipTexture
-
-RegenerateTestAssets.bat -Counts "0" -Heavy "0" -LargeRows "0" -ForceTexture
 ```
 
 ## 目录结构
