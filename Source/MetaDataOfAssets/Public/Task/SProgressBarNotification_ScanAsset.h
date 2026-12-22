@@ -20,7 +20,7 @@ class SProgressBarNotification_ScanAsset : public SCompoundWidget, public INotif
 {
 public:
 	SLATE_BEGIN_ARGS(SProgressBarNotification_ScanAsset)
-			: _ProgressText(FText::FromString("Sync Assets..."))
+			: _ProgressText(FText::FromString("Loading Assets..."))
 	{}
 		SLATE_ARGUMENT(FText, ProgressText);
 	SLATE_END_ARGS()

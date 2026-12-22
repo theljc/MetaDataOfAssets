@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "EditorUtilitySubsystem.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
+#include "Task/FAssetScanTask.h"
 #include "UObject/SoftObjectPath.h"
 #include "EUSS_MetaDataManager.generated.h"
 
@@ -84,11 +85,11 @@ public:
 	
 	// 主控件关闭时，设置已添加的资产
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
-	void SetAddedAssets(const TArray<UObject*>& InAssetRefs);
+	void SetAddedAssets(const TArray<FSoftObjectPath>& InAssetPaths);
 
 	// 获得上一次主控件关闭时已添加的资产
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
-	TArray<UObject*> GetAddedAssets() const;
+	TArray<FSoftObjectPath> GetAddedAssets() const;
 	
 	// 扫描项目设置中配置路径的资产
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
@@ -128,6 +129,13 @@ public:
 	// 资产同步任务完成时的回调函数
 	void OnTaskFinished(FAssetSyncTask* InFinishedTask);
 	
+	// 启动唯一的分批资产任务
+	bool StartAssetTask(
+		const FAssetTaskRequest& InRequest,
+		FOnAssetTaskBatch InOnBatch,
+		FOnAssetTaskFinished InOnFinished
+	);
+	
 private:
 	
 	// 添加标签到资产注册表
@@ -156,7 +164,7 @@ private:
 
 	
 	// 保存所有已添加的资产
-	TArray<TSoftObjectPtr<UObject>> AddedAssets;
+	TArray<FSoftObjectPath> AddedAssets;
 	
 	// 以引用计数的方式保存已注册的标签
 	TMap<FName, int32> RegisteredTags;

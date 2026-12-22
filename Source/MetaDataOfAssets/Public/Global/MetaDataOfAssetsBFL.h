@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "AssetRegistry/AssetData.h"
 #include "MetaDataOfAssetsBFL.generated.h"
 
 class UListView;
@@ -46,5 +47,9 @@ public:
 	// 从 ListView 中根据 Item 获取 Entry Widget，Entry Widget 未创建则返回 nullptr
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	static UUserWidget* GetEntryWidgetFromItem(const UListView* InListView, const UObject* InItem);
+	
+	// 根据 SoftObjectPath 获得对应的 FAssetData
+	UFUNCTION(BlueprintPure, Category = "MetaDataOfAssets")
+	static TArray<FAssetData> GetAssetDataFromSoftObjectPaths(const TArray<FSoftObjectPath>& InPaths);
 	
 };

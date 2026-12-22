@@ -2,6 +2,8 @@
 
 #include "Global/MetaDataOfAssetsBFL.h"
 #include "EditorAssetLibrary.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "Components/ListView.h"
 
 
@@ -113,4 +115,30 @@ TMap<int32, UObject*> UMetaDataOfAssetsBFL::SortMapByKeyAsc(const TMap<int32, UO
 UUserWidget* UMetaDataOfAssetsBFL::GetEntryWidgetFromItem(const UListView* InListView, const UObject* InItem)
 {
 	return InListView->GetEntryWidgetFromItem(InItem);
+}
+
+TArray<FAssetData> UMetaDataOfAssetsBFL::GetAssetDataFromSoftObjectPaths(const TArray<FSoftObjectPath>& InPaths)
+{
+	TArray<FAssetData> Result;
+	Result.Reserve(InPaths.Num());
+
+	IAssetRegistry& AssetRegistry =
+		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+
+	for (const FSoftObjectPath& AssetPath : InPaths)
+	{
+		if (!AssetPath.IsValid())
+		{
+			continue;
+		}
+
+		// 获得 FAssetData，不加载资产
+		const FAssetData AssetData = AssetRegistry.GetAssetByObjectPath(AssetPath);
+		if (AssetData.IsValid())
+		{
+			Result.Add(AssetData);
+		}
+	}
+
+	return Result;
 }

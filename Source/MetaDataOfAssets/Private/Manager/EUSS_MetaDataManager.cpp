@@ -35,52 +35,14 @@ void UEUSS_MetaDataManager::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UEUSS_MetaDataManager::SetAddedAssets(const TArray<UObject*>& InAssetRefs)
+void UEUSS_MetaDataManager::SetAddedAssets(const TArray<FSoftObjectPath>& InAssetPaths)
 {
-	AddedAssets.Reset();
-	AddedAssets.Reserve(InAssetRefs.Num());
-
-	TSet<FSoftObjectPath> AddedPaths;
-	for (UObject* Asset : InAssetRefs)
-	{
-		if (!IsValid(Asset)) continue;
-
-		const FSoftObjectPath AssetPath(Asset);
-		bool bAlreadyExists = false;
-		// 是否有重复资产
-		AddedPaths.Add(AssetPath, &bAlreadyExists);
-		
-		// 不添加重复资产
-		if (!bAlreadyExists)
-		{
-			AddedAssets.Add(TSoftObjectPtr<UObject>(AssetPath));
-		}
-	}
+	AddedAssets = InAssetPaths;
 }
 
-TArray<UObject*> UEUSS_MetaDataManager::GetAddedAssets() const
+TArray<FSoftObjectPath> UEUSS_MetaDataManager::GetAddedAssets() const
 {
-	TArray<UObject*> Result;
-	Result.Reserve(AddedAssets.Num());
-
-	// 遍历已添加的资产
-	for (const TSoftObjectPtr<UObject>& SoftAsset : AddedAssets)
-	{
-		// 判断是否已加载
-		UObject* Asset = SoftAsset.Get();
-		if (!IsValid(Asset))
-		{
-			// 未加载则加载
-			Asset = SoftAsset.LoadSynchronous();
-		}
-
-		if (IsValid(Asset))
-		{
-			Result.Add(Asset);
-		}
-	}
-
-	return Result;
+	return AddedAssets;
 }
 
 TArray<FScanDirectorySetting> UEUSS_MetaDataManager::GetNormalizedPathSettings(const TArray<FScanDirectorySetting>& InSettings)
@@ -179,13 +141,13 @@ void UEUSS_MetaDataManager::SyncAssetsInDirectory()
 		AssetDataList.Append(AssetDataList_Sub);
 	}
 	
-	// 防止重复启动任务
-	if (AssetSyncTask.IsValid() || AssetDataList.IsEmpty()) return;
+	if (AssetDataList.IsEmpty()) return;
 
-	// 创建并启动资产同步任务
-	AssetSyncTask = MakeShared<FAssetSyncTask>(AssetDataList, Settings->SyncBatchSize);
-	AssetSyncTask->Start();
-	
+	FAssetTaskRequest Request;
+	Request.Operation = EAssetTaskOperation::SyncAsset;
+	Request.Assets = MoveTemp(AssetDataList);
+
+	StartAssetTask(Request, FOnAssetTaskBatch(), FOnAssetTaskFinished());
 }
 
 void UEUSS_MetaDataManager::OnTaskFinished(FAssetSyncTask* InFinishedTask)
@@ -195,6 +157,37 @@ void UEUSS_MetaDataManager::OnTaskFinished(FAssetSyncTask* InFinishedTask)
 	{
 		AssetSyncTask.Reset();
 	}
+}
+
+bool UEUSS_MetaDataManager::StartAssetTask(const FAssetTaskRequest& InRequest, FOnAssetTaskBatch InOnBatch,
+	FOnAssetTaskFinished InOnFinished)
+{
+	if (InRequest.Operation == EAssetTaskOperation::None
+		|| InRequest.Assets.IsEmpty())
+	{
+		return false;
+	}
+
+	if (AssetSyncTask.IsValid())
+	{
+		UE_LOG(
+			LogMetaDataOfAssets,
+			Warning,
+			TEXT("[%hs] 已有任务正在执行"),
+			__FUNCTION__
+		);
+		return false;
+	}
+
+	const UMetaDataOfAssetsSettings* Settings = GetDefault<UMetaDataOfAssetsSettings>();
+	const int32 BatchSize = Settings ? FMath::Max(1, Settings->SyncBatchSize) : 32;
+
+	AssetSyncTask = MakeShared<FAssetSyncTask>(InRequest, BatchSize);
+	AssetSyncTask->OnBatchProcessed = MoveTemp(InOnBatch);
+	AssetSyncTask->OnFinished = MoveTemp(InOnFinished);
+	AssetSyncTask->Start();
+	
+	return true;
 }
 
 void UEUSS_MetaDataManager::CalcAssetTagStateBaseline(UObject* InAsset)
@@ -367,9 +360,9 @@ void UEUSS_MetaDataManager::RemoveAddedAsset(const FSoftObjectPath& InAssetPath)
 {
 	// 从 AddedAssets 中移除 InAssetPath 对应的资产
 	AddedAssets.RemoveAll(
-		[&InAssetPath](const TSoftObjectPtr<UObject>& SoftAsset)
+		[&InAssetPath](const FSoftObjectPath& AssetPath)
 		{
-			return SoftAsset.ToSoftObjectPath() == InAssetPath;
+			return AssetPath == InAssetPath;
 		});
 }
 
