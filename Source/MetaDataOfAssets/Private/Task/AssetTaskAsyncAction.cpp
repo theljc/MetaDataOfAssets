@@ -1,11 +1,10 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
+// Copyright 2026 ljc. All rights reserved.
 
 #include "Task/AssetTaskAsyncAction.h"
-
 #include "Global/MetaDataOfAssetsGlobal.h"
 #include "Log/MetaDataOfAssetsLogChannel.h"
 #include "Manager/EUSS_MetaDataManager.h"
+
 
 UAssetTaskAsyncAction* UAssetTaskAsyncAction::LoadAssetsForUI(UObject* WorldContextObject,
 	const TArray<FAssetData>& InAssets)
@@ -16,16 +15,6 @@ UAssetTaskAsyncAction* UAssetTaskAsyncAction::LoadAssetsForUI(UObject* WorldCont
 	
 	return CreateAction(WorldContextObject, MoveTemp(Request));
 }
-
-// UAssetTaskAsyncAction* UAssetTaskAsyncAction::SyncAssets(UObject* WorldContextObject,
-//                                                          const TArray<FAssetData>& InAssets)
-// {
-// 	FAssetTaskRequest Request;
-// 	Request.Operation = EAssetTaskOperation::SyncAsset;
-// 	Request.Assets = InAssets;
-// 	
-// 	return CreateAction(WorldContextObject, MoveTemp(Request));
-// }
 
 void UAssetTaskAsyncAction::Activate()
 {
@@ -46,26 +35,16 @@ void UAssetTaskAsyncAction::Activate()
 		return;
 	}
 
+	// 启动任务
 	const bool bStarted = MetaDataManager->StartAssetTask(
 		Request,
-		FOnAssetTaskBatch::CreateUObject(
-			this,
-			&UAssetTaskAsyncAction::HandleBatchProcessed
-		),
-		FOnAssetTaskFinished::CreateUObject(
-			this,
-			&UAssetTaskAsyncAction::HandleFinished
-		)
+		FOnAssetTaskBatch::CreateUObject(this, &UAssetTaskAsyncAction::HandleBatchProcessed),
+		FOnAssetTaskFinished::CreateUObject(this, &UAssetTaskAsyncAction::HandleFinished)
 	);
 
 	if (!bStarted)
 	{
-		UE_LOG(
-			LogMetaDataOfAssets,
-			Warning,
-			TEXT("[%hs] 不能重复执行"),
-			__FUNCTION__
-		);
+		UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] 不能重复执行"), __FUNCTION__);
 		ScheduleRejectedCompletion();
 	}
 }
@@ -78,6 +57,7 @@ UAssetTaskAsyncAction* UAssetTaskAsyncAction::CreateAction(UObject* WorldContext
 	if (!Action) return nullptr;
 
 	Action->Request = MoveTemp(InRequest);
+	// 如果没有请求操作或者资产为空，则本次请求无效
 	Action->bRequestValid =
 		Action->Request.Operation != EAssetTaskOperation::None
 		&& !Action->Request.Assets.IsEmpty();
@@ -89,12 +69,15 @@ UAssetTaskAsyncAction* UAssetTaskAsyncAction::CreateAction(UObject* WorldContext
 void UAssetTaskAsyncAction::HandleBatchProcessed(const TArray<UObject*>& LoadedAssets, int32 ProcessedCount,
                                                  int32 TotalCount)
 {
+	// 构建返回数据
 	FAssetTaskBatchLoadedData BatchData;
 	BatchData.LoadedAssets.Reserve(LoadedAssets.Num());
+	
 	for (UObject* LoadedAsset : LoadedAssets)
 	{
 		BatchData.LoadedAssets.Add(LoadedAsset);
 	}
+	
 	BatchData.ProcessedCount = ProcessedCount;
 	BatchData.TotalCount = TotalCount;
 	
@@ -109,6 +92,7 @@ void UAssetTaskAsyncAction::HandleFinished(bool bSuccess, int32 SucceededCount, 
 
 void UAssetTaskAsyncAction::BroadcastCompletion(bool bSuccess, int32 SucceededCount, int32 FailedCount)
 {
+	// 构建返回数据
 	FAssetTaskCompletedData CompletedData;
 	CompletedData.bSuccess = bSuccess;
 	CompletedData.SucceededCount = SucceededCount;

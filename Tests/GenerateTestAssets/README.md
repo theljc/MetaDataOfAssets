@@ -22,13 +22,6 @@
 
 **在编辑器关闭的状态下，执行 RegenerateTestAssets.bat**
 
-或者在 PowerShell 中执行：
-
-```powershell
-cd "<插件名>\Tests\GenerateTestAssets"
-.\RegenerateTestAssets.ps1
-```
-
 **可选参数**
 
 - `-Counts <列表>`：指定要生成的规模资产数量，使用英文逗号分隔，默认值为 `100,1000,5000,10000`；传入 `0` 时跳过规模资产生成

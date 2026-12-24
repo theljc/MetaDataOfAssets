@@ -8,7 +8,7 @@
 #include "UObject/AssetRegistryTagsContext.h"
 #include "Engine/AssetManagerSettings.h"
 #include "Log/MetaDataOfAssetsLogChannel.h"
-#include "Task/FAssetScanTask.h"
+#include "Task/FAssetBatchTask.h"
 
 
 void UEUSS_MetaDataManager::Initialize(FSubsystemCollectionBase& Collection)
@@ -25,11 +25,11 @@ void UEUSS_MetaDataManager::Initialize(FSubsystemCollectionBase& Collection)
 
 void UEUSS_MetaDataManager::Deinitialize()
 {
-	if (AssetSyncTask.IsValid())
+	if (AssetBatchTask.IsValid())
 	{
 		// 取消资产同步任务
-		AssetSyncTask->Finish(false);
-		AssetSyncTask.Reset();
+		AssetBatchTask->Finish(false);
+		AssetBatchTask.Reset();
 	}
 	
 	Super::Deinitialize();
@@ -150,12 +150,12 @@ void UEUSS_MetaDataManager::SyncAssetsInDirectory()
 	StartAssetTask(Request, FOnAssetTaskBatch(), FOnAssetTaskFinished());
 }
 
-void UEUSS_MetaDataManager::OnTaskFinished(FAssetSyncTask* InFinishedTask)
+void UEUSS_MetaDataManager::OnTaskFinished(FAssetBatchTask* InFinishedTask)
 {
 	// 任务结束后，重置指针
-	if (AssetSyncTask.IsValid() && AssetSyncTask.Get() == InFinishedTask)
+	if (AssetBatchTask.IsValid() && AssetBatchTask.Get() == InFinishedTask)
 	{
-		AssetSyncTask.Reset();
+		AssetBatchTask.Reset();
 	}
 }
 
@@ -168,41 +168,30 @@ bool UEUSS_MetaDataManager::StartAssetTask(const FAssetTaskRequest& InRequest, F
 		return false;
 	}
 
-	if (AssetSyncTask.IsValid())
+	if (AssetBatchTask.IsValid())
 	{
-		UE_LOG(
-			LogMetaDataOfAssets,
-			Warning,
-			TEXT("[%hs] 已有任务正在执行"),
-			__FUNCTION__
-		);
+		UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] 已有任务正在执行"), __FUNCTION__);
 		return false;
 	}
 
 	const UMetaDataOfAssetsSettings* Settings = GetDefault<UMetaDataOfAssetsSettings>();
 	const int32 BatchSize = Settings ? FMath::Max(1, Settings->SyncBatchSize) : 32;
 
-	AssetSyncTask = MakeShared<FAssetSyncTask>(InRequest, BatchSize);
-	AssetSyncTask->OnBatchProcessed = MoveTemp(InOnBatch);
-	AssetSyncTask->OnFinished = MoveTemp(InOnFinished);
-	AssetSyncTask->Start();
+	AssetBatchTask = MakeShared<FAssetBatchTask>(InRequest, BatchSize);
+	AssetBatchTask->OnBatchProcessed = MoveTemp(InOnBatch);
+	AssetBatchTask->OnFinished = MoveTemp(InOnFinished);
+	AssetBatchTask->Start();
 	
 	return true;
 }
 
 void UEUSS_MetaDataManager::CalcAssetTagStateBaseline(UObject* InAsset)
 {
-	if (!IsValid(InAsset))
-	{
-		return;
-	}
+	if (!IsValid(InAsset)) return;
 
-	// 已存在表示资产已经被同步过
 	const FSoftObjectPath AssetPath(InAsset);
-	if (AssetTagStates.Contains(AssetPath))
-	{
-		return;
-	}
+	// 已存在表示资产已经被同步过
+	if (AssetTagStates.Contains(AssetPath)) return;
 	
 	// 资产首次同步时，添加元数据快照
 	FAssetMetaDataState& Baseline = AssetTagStates.Add(AssetPath);

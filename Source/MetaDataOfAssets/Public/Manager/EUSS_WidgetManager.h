@@ -136,7 +136,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	UEditorUtilityWidget* CreateEditorUtilityWidget(UEditorUtilityWidgetBlueprint* InBlueprint, FInstancedStruct InParams);
 
-	// 从配置中获取是否启用打印字符串设置
+	// 从配置中获取是否启用调试设置
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "MetaDataOfAssets")
 	bool GetEnableDebugSetting();
 	
@@ -216,9 +216,7 @@ private:
 	void OnBlueprintCompiled(UBlueprint* InCompiledBlueprint, const FName InTabID);
 
 	// 绑定和注销各 Tab 对应的 Blueprint 编译回调
-	void BindBlueprintCompiled(
-		UEditorUtilityWidgetBlueprint* InBlueprint,
-		FName InTabID);
+	void BindBlueprintCompiled(UEditorUtilityWidgetBlueprint* InBlueprint, FName InTabID);
 	
 	// 解除蓝图编译回调绑定
 	void UnbindBlueprintCompiled(FName InTabID);

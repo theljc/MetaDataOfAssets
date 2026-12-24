@@ -1,6 +1,6 @@
 // Copyright 2026 ljc. All rights reserved.
 
-#include "MetaDataOfAssets/Public/Task/FAssetScanTask.h"
+#include "MetaDataOfAssets/Public/Task/FAssetBatchTask.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Editor.h"
@@ -13,21 +13,22 @@
 #include "Manager/EUSS_WidgetManager.h"
 
 
-FAssetSyncTask::FAssetSyncTask(const FAssetTaskRequest& InRequest, const int32 InBatchSize)
+FAssetBatchTask::FAssetBatchTask(const FAssetTaskRequest& InRequest, const int32 InBatchSize)
 : Request(InRequest)
 , BatchSize(FMath::Max(1, InBatchSize))
 {
 }
 
-void FAssetSyncTask::Start()
+void FAssetBatchTask::Start()
 {
     // 创建一个强引用，防止执行时被释放
     // 局部变量，出函数后释放
-    TSharedRef<FAssetSyncTask> KeepAlive = AsShared();
+    TSharedRef<FAssetBatchTask> KeepAlive = AsShared();
     
     if (bFinished) return;
     
     Assets = Request.Assets;
+    // 去重
     DeduplicateAssets(Assets);
     
     if (Request.Operation == EAssetTaskOperation::None
@@ -38,7 +39,6 @@ void FAssetSyncTask::Start()
     }
     
     UEUSS_WidgetManager* WidgetManager = MetaDataOfAssetsGlobal::GetWidgetManagerSafe();
-    
     if (!WidgetManager)
     {
         Finish(false);
@@ -78,7 +78,7 @@ void FAssetSyncTask::Start()
     TaskTickHandle = FTSTicker::GetCoreTicker().AddTicker(
         FTickerDelegate::CreateSP(
             AsShared(),
-            &FAssetSyncTask::TaskTick
+            &FAssetBatchTask::TaskTick
         ),
         0.0f
     );
@@ -89,38 +89,18 @@ void FAssetSyncTask::Start()
         return;
     }
 
+    // 首次请求
     RequestNextBatch();
-    
-    
-    // TWeakPtr<FAssetSyncTask> WeakTask = AsShared();
-    // // 加载资产
-    // FStreamableManager& Streamable = UAssetManager::Get().GetStreamableManager();
-    // StreamableHandle = Streamable.RequestAsyncLoad(
-    //     LoadedItems,
-    //     FStreamableDelegate::CreateLambda([WeakTask]()
-    //     {
-    //         if (TSharedPtr<FAssetSyncTask> Task = WeakTask.Pin())
-    //         {
-    //             // 加载完成后的回调
-    //             Task->OnLoadComplete();
-    //         }
-    //     })
-    // );
-    //
-    // if (!StreamableHandle.IsValid())
-    // {
-    //     Finish(false);
-    // }
-    
 }
 
-void FAssetSyncTask::Finish(const bool bSuccess)
+void FAssetBatchTask::Finish(const bool bSuccess)
 {
-    TSharedRef<FAssetSyncTask> KeepAlive = AsShared();
+    TSharedRef<FAssetBatchTask> KeepAlive = AsShared();
     
     if (bFinished) return;
     bFinished = true;
     
+    /** 任务结束时清理 */
     if (TaskTickHandle.IsValid())
     {
         FTSTicker::GetCoreTicker().RemoveTicker(TaskTickHandle);
@@ -132,8 +112,7 @@ void FAssetSyncTask::Finish(const bool bSuccess)
         StreamableHandle->CancelHandle();
         StreamableHandle.Reset();
     }
-
-    // Release all transient UObject references from the current batch.
+    
     CurrentBatch.Reset();
     CurrentBatchObjects.Reset();
     CurrentBatchLoadedObjects.Reset();
@@ -185,19 +164,15 @@ void FAssetSyncTask::Finish(const bool bSuccess)
         );
     }
 
-    FinishedDelegate.ExecuteIfBound(
-        bSuccess,
-        SucceededAssetCount,
-        FailedAssetCount
-    );
+    FinishedDelegate.ExecuteIfBound(bSuccess, SucceededAssetCount, FailedAssetCount);
 }
 
-void FAssetSyncTask::RequestNextBatch()
+void FAssetBatchTask::RequestNextBatch()
 {
     if (bFinished) return;
 
     const TArray<FAssetData>& AssetList = Assets;
-    const int32 StartIndex = NextAssetIndex;
+    const int32 StartIndex = NextStartIndex;
 
     if (StartIndex >= AssetList.Num())
     {
@@ -206,8 +181,8 @@ void FAssetSyncTask::RequestNextBatch()
         return;
     }
 
-    const int32 EndIndex =
-        FMath::Min(StartIndex + BatchSize, AssetList.Num());
+    // 每批次的结束索引
+    const int32 EndIndex = FMath::Min(StartIndex + BatchSize, AssetList.Num());
 
     CurrentBatch.Reset();
     CurrentBatchObjects.Reset();
@@ -216,14 +191,15 @@ void FAssetSyncTask::RequestNextBatch()
     bBatchLoaded = false;
     StreamableHandle.Reset();
 
+    // 保存需要加载的资产路径
     TArray<FSoftObjectPath> BatchPaths;
     BatchPaths.Reserve(EndIndex - StartIndex);
+    // 使用集合去重
     TSet<FSoftObjectPath> UniquePaths;
     for (int32 Index = StartIndex; Index < EndIndex; ++Index)
     {
         CurrentBatch.Add(AssetList[Index]);
-        const FSoftObjectPath Path =
-            AssetList[Index].GetSoftObjectPath();
+        const FSoftObjectPath Path = AssetList[Index].GetSoftObjectPath();
         if (Path.IsValid() && !UniquePaths.Contains(Path))
         {
             UniquePaths.Add(Path);
@@ -237,16 +213,16 @@ void FAssetSyncTask::RequestNextBatch()
         return;
     }
 
-    FStreamableManager& Streamable =
-        UAssetManager::Get().GetStreamableManager();
+    // 使用 FStreamableManager 加载资产
+    FStreamableManager& Streamable = UAssetManager::Get().GetStreamableManager();
 
-    TWeakPtr<FAssetSyncTask> WeakTask = AsShared();
+    TWeakPtr<FAssetBatchTask> WeakTask = AsShared();
     StreamableHandle = Streamable.RequestAsyncLoad(
         BatchPaths,
         FStreamableDelegate::CreateLambda(
             [WeakTask]()
             {
-                if (TSharedPtr<FAssetSyncTask> Task = WeakTask.Pin())
+                if (TSharedPtr<FAssetBatchTask> Task = WeakTask.Pin())
                 {
                     Task->OnBatchLoadComplete();
                 }
@@ -261,7 +237,7 @@ void FAssetSyncTask::RequestNextBatch()
     }
 }
 
-void FAssetSyncTask::OnBatchLoadComplete()
+void FAssetBatchTask::OnBatchLoadComplete()
 {
     if (bFinished) return;
 
@@ -269,6 +245,7 @@ void FAssetSyncTask::OnBatchLoadComplete()
     if (StreamableHandle.IsValid())
     {
         TArray<UObject*> LoadedObjects;
+        // 获得加载的资产
         StreamableHandle->GetLoadedAssets(LoadedObjects);
         CurrentBatchLoadedObjects.Reserve(LoadedObjects.Num());
 
@@ -287,38 +264,37 @@ void FAssetSyncTask::OnBatchLoadComplete()
         }
     }
 
+    // 标记当前批次加载完成
     bBatchLoaded = true;
 }
 
-bool FAssetSyncTask::TaskTick(float DeltaTime)
+bool FAssetBatchTask::TaskTick(float DeltaTime)
 {
     if (bFinished) return false;
 
+    // 只有每批次加载完成时才处理
     if (!bBatchLoaded) return true;
 
+    // 处理当前批次
 	ProcessCurrentBatch();
     
     if (!bFinished)
     {
+        // 更新进度条
         UpdateProgress();
     }
     
     return !bFinished;
 }
 
-void FAssetSyncTask::ProcessCurrentBatch()
+void FAssetBatchTask::ProcessCurrentBatch()
 {
-    const double Deadline =
-        FPlatformTime::Seconds() + TimeBudgetSeconds;
+    const double Deadline = FPlatformTime::Seconds() + TimeBudgetSeconds;
 
     while (CurrentBatchIndex < CurrentBatch.Num())
     {
-        const FAssetData& AssetData =
-            CurrentBatch[CurrentBatchIndex];
-        UObject* LoadedAsset =
-            CurrentBatchLoadedObjects.FindRef(
-                AssetData.GetSoftObjectPath()
-            );
+        const FAssetData& AssetData = CurrentBatch[CurrentBatchIndex];
+        UObject* LoadedAsset = CurrentBatchLoadedObjects.FindRef(AssetData.GetSoftObjectPath());
 
         if (IsValid(LoadedAsset) && ProcessLoadedAsset(LoadedAsset))
         {
@@ -328,13 +304,8 @@ void FAssetSyncTask::ProcessCurrentBatch()
         else
         {
             ++FailedAssetCount;
-            UE_LOG(
-                LogMetaDataOfAssets,
-                Warning,
-                TEXT("[%hs] 无法加载或处理资产: %s"),
-                __FUNCTION__,
-                *AssetData.GetSoftObjectPath().ToString()
-            );
+            UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] 无法加载或处理资产: %s"),
+                __FUNCTION__, *AssetData.GetSoftObjectPath().ToString());
         }
 
         ++CurrentBatchIndex;
@@ -346,12 +317,11 @@ void FAssetSyncTask::ProcessCurrentBatch()
         }
     }
 
-    if (CurrentBatchIndex < CurrentBatch.Num())
-    {
-        return;
-    }
+    // 为 true 时说明处理时超过了时间预算，这一批还有资产没处理完，下一帧继续处理剩余资产
+    if (CurrentBatchIndex < CurrentBatch.Num()) return;
 
-    NextAssetIndex += CurrentBatch.Num();
+    NextStartIndex += CurrentBatch.Num();
+    
     OnBatchProcessed.ExecuteIfBound(
         CurrentBatchObjects,
         ProcessedAssetCount,
@@ -365,21 +335,24 @@ void FAssetSyncTask::ProcessCurrentBatch()
     StreamableHandle.Reset();
     bBatchLoaded = false;
 
-    if (NextAssetIndex >= Assets.Num())
+    // 判断是否所有资产都处理完成
+    if (NextStartIndex >= Assets.Num())
     {
 		UpdateProgress();
         Finish(true);
     }
     else
     {
+        // 未完成则继续请求下一批次
         RequestNextBatch();
     }
 }
 
-bool FAssetSyncTask::ProcessLoadedAsset(UObject* LoadedAsset)
+bool FAssetBatchTask::ProcessLoadedAsset(UObject* LoadedAsset)
 {
     if (!IsValid(LoadedAsset)) return false;
     
+    // 根据请求的操作，执行相应的处理逻辑
     switch (Request.Operation)
     {
     case EAssetTaskOperation::LoadOnly:
@@ -401,7 +374,7 @@ bool FAssetSyncTask::ProcessLoadedAsset(UObject* LoadedAsset)
     }
 }
 
-void FAssetSyncTask::DeduplicateAssets(TArray<FAssetData>& InOutAssets)
+void FAssetBatchTask::DeduplicateAssets(TArray<FAssetData>& InOutAssets)
 {
     TArray<FAssetData> UniqueAssets;
     UniqueAssets.Reserve(InOutAssets.Num());
@@ -428,108 +401,13 @@ void FAssetSyncTask::DeduplicateAssets(TArray<FAssetData>& InOutAssets)
     InOutAssets = MoveTemp(UniqueAssets);
 }
 
-void FAssetSyncTask::UpdateProgress()
+void FAssetBatchTask::UpdateProgress()
 {
     if (!ProgressWidget.IsValid() || Assets.IsEmpty()) return;
 
-    const float Progress =
-        static_cast<float>(ProcessedAssetCount) / static_cast<float>(Assets.Num());
+    // 已处理的数量除以总数量
+    const float Progress = static_cast<float>(ProcessedAssetCount) / static_cast<float>(Assets.Num());
 
-    ProgressWidget->SetProgressPercent(
-        FMath::Clamp(Progress, 0.0f, 1.0f)
-    );
+    // 设置进度条进度
+    ProgressWidget->SetProgressPercent(FMath::Clamp(Progress, 0.0f, 1.0f));
 }
-
-// void FAssetSyncTask::OnLoadComplete()
-// {
-//     /** 资产加载完成后，开始同步资产 */
-//     if (bFinished || Phase != EPhase::Loading) return;
-//     
-//     Phase = EPhase::Syncing;
-//
-//     if (ProgressWidget.IsValid())
-//     {
-//         ProgressWidget->SetProgressText(
-//             NSLOCTEXT("AssetSyncTask", "SyncingAssetProgress", "Syncing Assets"));
-//         ProgressWidget->SetProgressPercent(0.0f);
-//     }
-//
-//     // 每帧同步资产
-//     TaskTickHandle = FTSTicker::GetCoreTicker().AddTicker(
-//         FTickerDelegate::CreateSP(AsShared(), &FAssetSyncTask::SyncTick),
-//         0.0f
-//     );
-//
-//     if (!TaskTickHandle.IsValid())
-//     {
-//         Finish(false);
-//     }
-// }
-//
-// bool FAssetSyncTask::SyncTick(float DeltaTime)
-// {
-//     if (bFinished || Phase != EPhase::Syncing) return false;
-//
-//     UEUSS_MetaDataManager* MetaDataManager = MetaDataOfAssetsGlobal::GetMetaDataManagerSafe();
-//     if (!MetaDataManager)
-//     {
-//         Finish(false);
-//         return false;
-//     }
-//
-//     // 记录当前时间戳 + 预算时间
-//     const double SyncDeadline = FPlatformTime::Seconds() + TimeBudgetSeconds;
-//     // 当前帧已处理的资产数量
-//     int32 ProcessedThisTick = 0;
-//
-//     while (NextSyncIndex < Assets.Num() && ProcessedThisTick < SyncBatchSize)
-//     {
-//         FAssetData& AssetData = Assets[NextSyncIndex];
-//         // 已经加载过资产，GetAsset 不会再次加载
-//         UObject* Asset = AssetData.GetAsset();
-//
-//         if (IsValid(Asset))
-//         {
-//             // 同步资产
-//             MetaDataManager->SyncAsset(Asset);
-//             ++SucceededAssetCount;
-//         }
-//         else
-//         {
-//             ++FailedAssetCount;
-//             UE_LOG(
-//                 LogMetaDataOfAssets,
-//                 Warning,
-//                 TEXT("[%hs] 无法同步加载失败的资产: %s"),
-//                 __FUNCTION__,
-//                 *AssetData.GetSoftObjectPath().ToString());
-//         }
-//
-//         ++NextSyncIndex;
-//         ++ProcessedThisTick;
-//
-//         // 判断是否超时
-//         if (FPlatformTime::Seconds() >= SyncDeadline)
-//         {
-//             break;
-//         }
-//     }
-//
-//     if (ProgressWidget.IsValid())
-//     {
-//         // 更新进度条
-//         const float SyncProgress = Assets.Num() > 0
-//             ? static_cast<float>(NextSyncIndex) / static_cast<float>(Assets.Num())
-//             : 1.0f;
-//         ProgressWidget->SetProgressPercent(FMath::Clamp(SyncProgress, 0.0f, 1.0f));
-//     }
-//
-//     // 判断是否完成同步
-//     if (NextSyncIndex >= Assets.Num())
-//     {
-//         Finish(true);
-//         return false;
-//     }
-//
-//     return true;
-// }

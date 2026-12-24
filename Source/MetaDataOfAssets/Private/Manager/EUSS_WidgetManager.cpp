@@ -635,18 +635,14 @@ UEuwTreeNode* UEUSS_WidgetManager::CreateOrFindTreeNode(UUserWidget* InWidget)
 {
 	if (!IsValid(InWidget)) return nullptr;
 	
-	// 已存在则返回
 	TObjectPtr<UEuwTreeNode>* NodePtr = WidgetToNodeMap.Find(InWidget);
-	if (NodePtr && IsValid(*NodePtr))
-	{	
-		return *NodePtr;
-	}
+	// 已存在则返回
+	if (NodePtr && IsValid(*NodePtr)) return *NodePtr;
 	
 	// 创建新节点
 	UEuwTreeNode* NewNode = NewObject<UEuwTreeNode>(this);
 	NewNode->Widget = InWidget;
 	WidgetToNodeMap.Add(InWidget, NewNode);
-	
 	
 	return NewNode;
 }
@@ -797,9 +793,7 @@ void UEUSS_WidgetManager::RemoveNodeFromTree(UUserWidget* InWidget)
 	UE_LOG(LogMetaDataOfAssets, Log, TEXT("[%hs] : 移除节点: %s"), __FUNCTION__, *InWidget->GetName());
 }
 
-void UEUSS_WidgetManager::CleanupClosedTabState(
-	const FName InTabID,
-	UUserWidget* InWidget)
+void UEUSS_WidgetManager::CleanupClosedTabState(const FName InTabID, UUserWidget* InWidget)
 {
 	// 同时根据 TabID 和 Widget 指针删除，因为关闭时 Widget 可能已经无效
 	for (auto It = WidgetToTabName.CreateIterator(); It; ++It)
@@ -972,12 +966,7 @@ void UEUSS_WidgetManager::CreateMainWidget()
 
 	if (!IsValid(MainWidget))
 	{
-		UE_LOG(
-			LogMetaDataOfAssets,
-			Error,
-			TEXT("[%hs] : 主控件加载失败，请检查 MainWidgetPath：%s"),
-			__FUNCTION__,
-			*MainWidgetPath);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : 主控件加载失败，请检查 MainWidgetPath：%s"), __FUNCTION__, *MainWidgetPath);
 		return;
 	}
 

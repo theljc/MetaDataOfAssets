@@ -5,11 +5,11 @@
 #include "CoreMinimal.h"
 #include "EditorUtilitySubsystem.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
-#include "Task/FAssetScanTask.h"
+#include "Task/FAssetBatchTask.h"
 #include "UObject/SoftObjectPath.h"
 #include "EUSS_MetaDataManager.generated.h"
 
-class FAssetSyncTask;
+class FAssetBatchTask;
 struct FAssetData;
 
 
@@ -127,9 +127,9 @@ public:
 	void OnAssetMoved(const FAssetData& InAssetData, const FString& InOldObjectPath);
 	
 	// 资产同步任务完成时的回调函数
-	void OnTaskFinished(FAssetSyncTask* InFinishedTask);
+	void OnTaskFinished(FAssetBatchTask* InFinishedTask);
 	
-	// 启动唯一的分批资产任务
+	// 启动资产加载任务
 	bool StartAssetTask(
 		const FAssetTaskRequest& InRequest,
 		FOnAssetTaskBatch InOnBatch,
@@ -173,6 +173,6 @@ private:
 	TMap<FSoftObjectPath, FAssetMetaDataState> AssetTagStates;
 
 	// 资产同步任务
-	TSharedPtr<FAssetSyncTask> AssetSyncTask;
+	TSharedPtr<FAssetBatchTask> AssetBatchTask;
 	
 };
