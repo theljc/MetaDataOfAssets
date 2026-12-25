@@ -54,9 +54,6 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 	
-	// 在 Initialize 时从项目设置中同步值，用于确定是否要自动删除资产注册表中的 MetaData Tag
-	UPROPERTY(BlueprintReadOnly, Category = "MetaDataOfAssets")
-	bool bAllowManageAssetRegistryTagsDelete;
 	
 	// 元数据被添加时的回调
 	UPROPERTY(BlueprintAssignable, Category = "MetaDataOfAssets")
@@ -91,9 +88,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	TArray<FSoftObjectPath> GetAddedAssets() const;
 	
-	// 扫描项目设置中配置路径的资产
-	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
-	void SyncAssetsInDirectory();
 
 	// 获得规范化的路径，确保没有重复的路径
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
@@ -120,6 +114,9 @@ public:
 	void SyncAsset(UObject* InAsset);
 
 	
+	// 同步项目设置中配置路径的资产
+	void SyncAssetsInDirectory();
+	
 	// 资产删除时的回调函数
 	void OnAssetRemoved(const FAssetData& InAssetData);
 
@@ -135,6 +132,9 @@ public:
 		FOnAssetTaskBatch InOnBatch,
 		FOnAssetTaskFinished InOnFinished
 	);
+	
+	// 在 Initialize 时从项目设置中同步值，用于确定是否要自动删除资产注册表中的标签
+	bool bAllowManageAssetRegistryTagsDelete;
 	
 private:
 	

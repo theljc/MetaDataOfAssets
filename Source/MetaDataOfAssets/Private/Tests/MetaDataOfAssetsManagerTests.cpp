@@ -13,6 +13,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AssetRegistry/AssetData.h"
 #include "EditorAssetLibrary.h"
 #include "Engine/AssetManagerSettings.h"
 #include "Engine/DataTable.h"
@@ -83,13 +84,11 @@ namespace MetaDataOfAssetsTest
 	public:
 		FAssetManagerMetadataTagsSnapshot()
 			: Settings(GetMutableDefault<UAssetManagerSettings>())
-			, OriginalGlobalTags(
-				UObject::GetMetaDataTagsForAssetRegistry())
+			, OriginalGlobalTags(UObject::GetMetaDataTagsForAssetRegistry())
 		{
 			if (Settings)
 			{
-				OriginalSettingsTags =
-					Settings->MetaDataTagsForAssetRegistry;
+				OriginalSettingsTags = Settings->MetaDataTagsForAssetRegistry;
 			}
 		}
 
@@ -97,13 +96,11 @@ namespace MetaDataOfAssetsTest
 		{
 			if (Settings)
 			{
-				Settings->MetaDataTagsForAssetRegistry =
-					OriginalSettingsTags;
+				Settings->MetaDataTagsForAssetRegistry = OriginalSettingsTags;
 				Settings->TryUpdateDefaultConfigFile();
 			}
 
-			UObject::GetMetaDataTagsForAssetRegistry() =
-				OriginalGlobalTags;
+			UObject::GetMetaDataTagsForAssetRegistry() = OriginalGlobalTags;
 		}
 
 	private:
@@ -113,6 +110,7 @@ namespace MetaDataOfAssetsTest
 	};
 }
 
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMetaDataOfAssetsNormalizeScanPathsTest,
 	"MetaDataOfAssets.Unit.Settings.NormalizeScanPaths",
@@ -120,8 +118,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMetaDataOfAssetsNormalizeScanPathsTest::RunTest(const FString& Parameters)
 {
-	UEUSS_MetaDataManager* Manager =
-		NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
+	UEUSS_MetaDataManager* Manager = NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
 	if (!Manager)
 	{
 		AddError(TEXT("创建 UEUSS_MetaDataManager 失败"));
@@ -140,8 +137,7 @@ bool FMetaDataOfAssetsNormalizeScanPathsTest::RunTest(const FString& Parameters)
 		false));
 
 	// 测试三个路径
-	const TArray<FScanDirectorySetting> DuplicateResult =
-		Manager->GetNormalizedPathSettings(DuplicateSettings);
+	const TArray<FScanDirectorySetting> DuplicateResult = Manager->GetNormalizedPathSettings(DuplicateSettings);
 	TestEqual(
 		TEXT("重复路径需要被合并为一个有效的扫描根目录"),
 		DuplicateResult.Num(),
@@ -167,8 +163,7 @@ bool FMetaDataOfAssetsNormalizeScanPathsTest::RunTest(const FString& Parameters)
 		false));
 
 	// 测试两个非递归路径
-	const TArray<FScanDirectorySetting> NonRecursiveResult =
-		Manager->GetNormalizedPathSettings(NonRecursiveSettings);
+	const TArray<FScanDirectorySetting> NonRecursiveResult = Manager->GetNormalizedPathSettings(NonRecursiveSettings);
 	TestEqual(
 		TEXT("非递归父目录不应该覆盖子目录"),
 		NonRecursiveResult.Num(),
@@ -177,6 +172,7 @@ bool FMetaDataOfAssetsNormalizeScanPathsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMetaDataOfAssetsMetaDataTest,
 	"MetaDataOfAssets.Unit.MetaData.AddAndModify",
@@ -184,8 +180,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMetaDataOfAssetsMetaDataTest::RunTest(const FString& Parameters)
 {
-	UEUSS_MetaDataManager* Manager =
-		NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
+	UEUSS_MetaDataManager* Manager = NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
 	if (!Manager)
 	{
 		AddError(TEXT("创建 UEUSS_MetaDataManager 失败"));
@@ -270,8 +265,7 @@ bool FMetaDataOfAssetsMetaDataTest::RunTest(const FString& Parameters)
 		Asset,
 		TArray<FName>{ TEXT("NewEmpty") },
 		TArray<FString>{ TEXT("") });
-	const TMap<FName, FString> Metadata =
-		UEditorAssetLibrary::GetMetadataTagValues(Asset);
+	const TMap<FName, FString> Metadata = UEditorAssetLibrary::GetMetadataTagValues(Asset);
 	TestTrue(
 		TEXT("添加不存在键的空值时应创建新键"),
 		Metadata.Contains(TEXT("NewEmpty")));
@@ -285,6 +279,7 @@ bool FMetaDataOfAssetsMetaDataTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMetaDataOfAssetsAssetRegistryTagRepairTest,
 	"MetaDataOfAssets.Unit.MetaData.AssetRegistryTagRepair",
@@ -294,21 +289,20 @@ bool FMetaDataOfAssetsAssetRegistryTagRepairTest::RunTest(
 	const FString& Parameters)
 {
 	MetaDataOfAssetsTest::FAssetManagerMetadataTagsSnapshot TagsSnapshot;
-	UAssetManagerSettings* Settings =
-		GetMutableDefault<UAssetManagerSettings>();
+	UAssetManagerSettings* Settings = GetMutableDefault<UAssetManagerSettings>();
 	if (!Settings)
 	{
 		AddError(TEXT("UAssetManagerSettings 无效"));
 		return false;
 	}
 
-	UEUSS_MetaDataManager* Manager =
-		NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
+	UEUSS_MetaDataManager* Manager = NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
 	if (!Manager)
 	{
 		AddError(TEXT("创建 UEUSS_MetaDataManager 失败"));
 		return false;
 	}
+	
 	Manager->bAllowManageAssetRegistryTagsDelete = false;
 
 	MetaDataOfAssetsTest::FTransientMetadataAsset TestAsset;
@@ -319,12 +313,9 @@ bool FMetaDataOfAssetsAssetRegistryTagRepairTest::RunTest(
 		return false;
 	}
 
-	const FString GuidString =
-		FGuid::NewGuid().ToString(EGuidFormats::Digits);
-	const FName MetadataTag(
-		*FString::Printf(TEXT("MetaDataOfAssets_Test_%s"), *GuidString));
-	const FName ManualTag(
-		*FString::Printf(TEXT("MetaDataOfAssets_Manual_%s"), *GuidString));
+	const FString GuidString = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FName MetadataTag(*FString::Printf(TEXT("MetaDataOfAssets_Test_%s"), *GuidString));
+	const FName ManualTag(*FString::Printf(TEXT("MetaDataOfAssets_Manual_%s"), *GuidString));
 
 	TestAsset.SetMetadata(MetadataTag, TEXT("Value"));
 
@@ -341,7 +332,7 @@ bool FMetaDataOfAssetsAssetRegistryTagRepairTest::RunTest(
 		TEXT("首次同步应更新全局 Tag 集合"),
 		UObject::GetMetaDataTagsForAssetRegistry().Contains(MetadataTag));
 
-	// 模拟用户从编辑器设置和全局集合中手动移除插件 Tag
+	// 模拟用户从编辑器设置和全局集合中手动移除 Tag
 	Settings->MetaDataTagsForAssetRegistry.Remove(MetadataTag);
 	UObject::GetMetaDataTagsForAssetRegistry().Remove(MetadataTag);
 
@@ -358,6 +349,135 @@ bool FMetaDataOfAssetsAssetRegistryTagRepairTest::RunTest(
 		Settings->MetaDataTagsForAssetRegistry.Contains(ManualTag));
 	TestTrue(
 		TEXT("同步不应删除用户手动添加的全局 Tag"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(ManualTag));
+
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMetaDataOfAssetsAssetRegistryTagReferenceCountTest,
+	"MetaDataOfAssets.Unit.MetaData.AssetRegistryTagReferenceCount",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMetaDataOfAssetsAssetRegistryTagReferenceCountTest::RunTest(
+	const FString& Parameters)
+{
+	MetaDataOfAssetsTest::FAssetManagerMetadataTagsSnapshot TagsSnapshot;
+	UAssetManagerSettings* Settings = GetMutableDefault<UAssetManagerSettings>();
+	if (!Settings)
+	{
+		AddError(TEXT("UAssetManagerSettings 无效"));
+		return false;
+	}
+
+	UEUSS_MetaDataManager* Manager = NewObject<UEUSS_MetaDataManager>(GetTransientPackage());
+	if (!Manager)
+	{
+		AddError(TEXT("创建 UEUSS_MetaDataManager 失败"));
+		return false;
+	}
+
+	// 临时测试对象不是可保存的注册资产，忽略同步保存产生的预期日志
+	AddExpectedErrorPlain(
+		TEXT("SaveLoadedAsset failed: Asset is not registered"),
+		EAutomationExpectedErrorFlags::Contains,
+		0);
+	AddExpectedErrorPlain(
+		TEXT("资产保存失败"),
+		EAutomationExpectedErrorFlags::Contains,
+		0);
+
+	Manager->bAllowManageAssetRegistryTagsDelete = true;
+
+	MetaDataOfAssetsTest::FTransientMetadataAsset TestAsset1;
+	MetaDataOfAssetsTest::FTransientMetadataAsset TestAsset2;
+	UObject* Asset1 = TestAsset1.GetAsset();
+	UObject* Asset2 = TestAsset2.GetAsset();
+	if (!IsValid(Asset1) || !IsValid(Asset2))
+	{
+		AddError(TEXT("创建测试资产失败"));
+		return false;
+	}
+
+	const FString GuidString = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	const FName SharedTag(*FString::Printf(TEXT("MetaDataOfAssets_Shared_%s"), *GuidString));
+	const FName RepeatedSyncTag(*FString::Printf(TEXT("MetaDataOfAssets_RepeatedSync_%s"), *GuidString));
+	const FName SecondAssetOnlyTag(*FString::Printf(TEXT("MetaDataOfAssets_SecondOnly_%s"), *GuidString));
+	const FName ManualTag(*FString::Printf(TEXT("MetaDataOfAssets_Manual_%s"), *GuidString));
+
+	TestAsset1.SetMetadata(SharedTag, TEXT("SharedValue1"));
+	TestAsset1.SetMetadata(RepeatedSyncTag, TEXT("Value"));
+	TestAsset2.SetMetadata(SharedTag, TEXT("SharedValue2"));
+	TestAsset2.SetMetadata(SecondAssetOnlyTag, TEXT("Value"));
+
+	// 模拟用户手动添加的 Tag，不应被引用计数逻辑删除
+	Settings->MetaDataTagsForAssetRegistry.Add(ManualTag);
+	UObject::GetMetaDataTagsForAssetRegistry().Add(ManualTag);
+
+	// 同一资产重复同步不应重复增加引用计数
+	Manager->SyncAsset(Asset1);
+	Manager->SyncAsset(Asset1);
+	Manager->SyncAsset(Asset2);
+
+	TestTrue(
+		TEXT("首次同步应注册共享元数据 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(SharedTag));
+	TestTrue(
+		TEXT("首次同步应注册测试资产 1 的独占 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(RepeatedSyncTag));
+	TestTrue(
+		TEXT("首次同步应注册测试资产 2 的独占 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(SecondAssetOnlyTag));
+
+	// 测试资产 1 的独占 Tag 只引用计数一次，即使该资产被同步了两次
+	Manager->DeleteMetaData(
+		Asset1,
+		TArray<FName>{ RepeatedSyncTag });
+	TestFalse(
+		TEXT("独占 Tag 移除后应从项目设置中删除"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(RepeatedSyncTag));
+	TestFalse(
+		TEXT("独占 Tag 移除后应从全局 Tag 集合中删除"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(RepeatedSyncTag));
+
+	// 共享 Tag 仍有测试资产 2 使用，移除测试资产 1 后不能删除
+	Manager->DeleteMetaData(
+		Asset1,
+		TArray<FName>{ SharedTag });
+	TestTrue(
+		TEXT("共享 Tag 尚有其他资产使用时不能从项目设置中删除"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(SharedTag));
+	TestTrue(
+		TEXT("共享 Tag 尚有其他资产使用时不能从全局 Tag 集合中删除"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(SharedTag));
+
+	// 最后一个使用共享 Tag 的资产移除后，Tag 才应被删除
+	Manager->DeleteMetaData(
+		Asset2,
+		TArray<FName>{ SharedTag });
+	TestFalse(
+		TEXT("共享 Tag 的引用计数归零后应从项目设置中删除"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(SharedTag));
+	TestFalse(
+		TEXT("共享 Tag 的引用计数归零后应从全局 Tag 集合中删除"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(SharedTag));
+
+	// 资产删除时也要清理它持有的引用计数
+	Manager->OnAssetRemoved(FAssetData(Asset2));
+	TestFalse(
+		TEXT("资产删除后其独占 Tag 应从项目设置中删除"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(SecondAssetOnlyTag));
+	TestFalse(
+		TEXT("资产删除后其独占 Tag 应从全局 Tag 集合中删除"),
+		UObject::GetMetaDataTagsForAssetRegistry().Contains(SecondAssetOnlyTag));
+
+	// 用户手动添加的 Tag 不参与引用计数，任何清理流程都不应删除
+	TestTrue(
+		TEXT("引用计数清理不应删除用户手动添加的项目设置 Tag"),
+		Settings->MetaDataTagsForAssetRegistry.Contains(ManualTag));
+	TestTrue(
+		TEXT("引用计数清理不应删除用户手动添加的全局 Tag"),
 		UObject::GetMetaDataTagsForAssetRegistry().Contains(ManualTag));
 
 	return true;

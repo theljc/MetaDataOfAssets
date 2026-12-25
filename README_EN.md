@@ -3,7 +3,7 @@
 
 
 
-![UE Version](https://img.shields.io/badge/UE-5.0%2B-blue)
+![UE Version](https://img.shields.io/badge/UE-5.1%2B-blue)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 [Chinese Version](README.md)
@@ -38,10 +38,10 @@
 - **Features**
   - Batch manage asset metadata in the Unreal Engine Editor and automatically register it with the Asset Registry
 - **Applicable version**
-  - UE 5.0 or above
+  - UE 5.1 or above
 - **Download**
   - Option 1: Download directly from the FAB Marketplace: https://www.fab.com/portal/listings/0563efa9-7cc3-4e39-b23f-90fe9b7be790
-  - Option 2: Download the compressed file from https://github.com/theljc/MetaDataOfAssets/releases which contains the corresponding plugins for all versions of UE5. Extract the required version to the `Plugins` folder of your project
+  - Option 2: Download the compressed file from https://github.com/theljc/MetaDataOfAssets/releases which contains the corresponding plugins for  all supported versions. Extract the required version to the `Plugins` folder of your project
 - **Enable**
   - Open the project, search for **MetaDataOfAssets** in the [Plugins] panel, and enable the plugin
 
@@ -51,7 +51,7 @@
 
 > [!IMPORTANT]
 >
-> Because the plugin uses a reference-counting mechanism internally, after enabling **`Allow Manage Asset Registry Tags Delete`**, you must synchronize the metadata in existing assets. Configure the paths in Project Settings and click **`Sync assets in configured path`** in the main widget. Otherwise, metadata tags in the Asset Registry may be deleted incorrectly.
+> Because the plugin uses a reference-counting mechanism internally, after enabling **`Allow Manage Asset Registry Tags Delete`**, you must synchronize the metadata in existing assets (Configure the asset paths that need to be synchronized in the project settings and restart the editor.) Otherwise, metadata tags in the Asset Registry may be deleted incorrectly.
 
 - [Project Settings -> MetaDataOfAssets]
   - **Allow Manage Asset Registry Tags Delete**: Determines whether tags should be automatically removed from the Asset Registry (disabled by default). Restart the editor after changing this setting.
@@ -98,8 +98,6 @@
 - When selecting assets, hold **`Ctrl`** to toggle selection, **`Shift`** to select a range, or **`Ctrl + A`** to select all.
 
 - Use the keyboard shortcut (default: **`Alt + Shift + Z`**) to close all open windows.
-
-- The **`Sync assets in configured path`** button in the upper-right corner synchronizes assets under the paths configured in Project Settings. It is available after **`Allow Manage Asset Registry Tags Delete`** is enabled in Project Settings.
 
 - Console commands
 
@@ -149,15 +147,15 @@ MetaDataOfAssets/
 
 - This is an editor plugin.
 - To use this plugin, you need to enable both the `Struct Utils` and `Editor Scripting Utilities` plugins.
-- The plugin is localized in Chinese and English. The displayed text changes automatically when the Editor language is switched in [Editor Preferences -> Region & Language].
+- The plugin is localized in Chinese and English. The displayed text changes automatically when the Editor language is switched in [Editor Preferences -> Region & Language]. (Some related texts such as Tooltip may not be refreshed immediately due to caching, and the editor needs to be restarted to take effect)
 - The default name of the main widget blueprint is EUW_MainWidget. If you move or rename this asset (do not delete it), you must restart the editor.
-- This asset is loaded when assets are added to the main widget and when **`Sync assets in configured path`** is clicked.
-- When **`Sync assets in configured path`** is clicked, assets are loaded across multiple frames in the editor, and the loading progress is displayed in the bottom-right corner. After loading is completed, all assets will be synchronized (UE 5.1 will save all assets)
+- Assets are loaded when they are added to the main widget.
+- After enabling `Allow Manage Asset Registry Tags Delete` and configuring the path, assets will be loaded frame by frame and in batches when the editor starts. A progress bar will appear in the lower-right corner. Once each batch is loaded, the assets will be synchronized until all assets are fully loaded. (In UE 5.1, assets must be saved each time synchronization occurs)
 - If you need to modify the Blueprint, recommend closing any open widgets and reopening them after compiled.
-- Do not use the `Run Utility Widget` button in the blueprint to open the widget.
-- The `Spawn as Nomad Tab` option in the main widget blueprint defaults to true and is not recommended to be modified. If modified, the editor must be restarted. (This rule applies to UE 5.6 and later versions, but it is recommended to follow this rule for other versions as well.)
+- Do not use the `Run Utility Widget` button in the blueprint to open the widget. (This rule applies to versions prior to UE5.7)
+- The `Spawn as Nomad Tab` option in the main widget blueprint defaults to true and is not recommended to be modified. If modified, the editor must be restarted. (This rule applies to UE 5.6 and later versions, but it is recommended to follow this rule for other versions as well)
 - If the `Allow Manage Asset Registry Tags Delete` option is enabled, the asset must be resynchronized in the following cases:
-  - Metadata was added manually
+  - Metadata was added manually (Metadata not added through this plugin)
   - The asset was **moved**, **deleted**, or **renamed**
 - All project-related configuration for this plugin is stored in [Config/DefaultMetaDataOfAssets.ini] in the plugin directory.
   - `[/Script/MetaDataOfAssets.MetaDataOfAssetsSettings]` section
