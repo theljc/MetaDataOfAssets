@@ -179,11 +179,11 @@ public:
 	
 	
 	/** Getter */
-	TArray<UUserWidget*> GetActiveWidgets() const { return ActiveWidgets; }
+	const TArray<TObjectPtr<UUserWidget>>& GetActiveWidgets() const { return ActiveWidgets; }
 
-	TMap<TObjectPtr<UUserWidget>, FName> GetWidgetToTabName() const { return WidgetToTabName; }
+	const TMap<TObjectPtr<UUserWidget>, FName>& GetWidgetToTabName() const { return WidgetToTabName; }
 
-	TSoftObjectPtr<UEditorUtilityWidgetBlueprint> GetMainWidgetSoftPtr() const { return MainWidgetSoftPtr; }
+	const TSoftObjectPtr<UEditorUtilityWidgetBlueprint>& GetMainWidgetSoftPtr() const { return MainWidgetSoftPtr; }
 	
 	/** Setter */
 	void SetMainWidgetSoftPtr(const TSoftObjectPtr<UEditorUtilityWidgetBlueprint>& InMainWidgetSoftPtr) { MainWidgetSoftPtr = InMainWidgetSoftPtr; }
@@ -276,21 +276,21 @@ private:
 	// 主控件资产的路径
 	FString MainWidgetPath;
 	
-	// 存储已创建的控件列表
-	UPROPERTY()
-	TArray<TObjectPtr<UUserWidget>> ActiveWidgets;
-
 	// 主控件蓝图资产软引用对象
-	UPROPERTY()
+	UPROPERTY(Getter, Setter)
 	TSoftObjectPtr<UEditorUtilityWidgetBlueprint> MainWidgetSoftPtr;
 
+	// 存储已创建的控件列表
+	UPROPERTY(Getter)
+	TArray<TObjectPtr<UUserWidget>> ActiveWidgets;
+
+	// EUW 和 TabID 的映射
+	UPROPERTY(Getter)
+	TMap<TObjectPtr<UUserWidget>, FName> WidgetToTabName;
+	
 	// 主控件蓝图资产
 	UPROPERTY()
 	TObjectPtr<UEditorUtilityWidgetBlueprint> MainWidget;
-	
-	// EUW 和 TabID 的映射
-	UPROPERTY()
-	TMap<TObjectPtr<UUserWidget>, FName> WidgetToTabName;
 	
 	// 存储根节点
 	UPROPERTY()

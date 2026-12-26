@@ -434,6 +434,9 @@ void UEUSS_WidgetManager::AddToChildNode(UUserWidget* InParentWidget, UUserWidge
 	UEuwTreeNode* ParentNode = CreateOrFindTreeNode(InParentWidget);
 	UEuwTreeNode* ChildNode = CreateOrFindTreeNode(InChildWidget);
 	
+	// 防止把自己加为自己子节点
+	if (ParentNode == ChildNode) return;
+	
 	// 防止形成控件树环
 	TSet<UEuwTreeNode*> Visited;
 	UEuwTreeNode* Ancestor = ParentNode;
@@ -459,9 +462,6 @@ void UEUSS_WidgetManager::AddToChildNode(UUserWidget* InParentWidget, UUserWidge
 	{
 		OldParent->Children.Remove(ChildNode);
 	}
-	
-	// 防止把自己加为自己子节点
-	if (ParentNode == ChildNode) return;
 	
 	// 建立父子关系
 	ChildNode->Parent = ParentNode;
@@ -735,7 +735,8 @@ bool UEUSS_WidgetManager::CloseTabByID_Custom(const FName InTabID)
 void UEUSS_WidgetManager::OnTaskStart()
 {
 	// 任务开始时，禁用所有已创建的 Widget
-	TArray<UUserWidget*> Loc_ActiveWidgets = GetActiveWidgets();
+	const TArray<TObjectPtr<UUserWidget>>& Loc_ActiveWidgets = GetActiveWidgets();
+
 	for (UUserWidget* Widget : Loc_ActiveWidgets)
 	{
 		Widget->SetIsEnabled(false);
@@ -745,7 +746,8 @@ void UEUSS_WidgetManager::OnTaskStart()
 void UEUSS_WidgetManager::OnTaskFinished()
 {
 	// 任务完成后，启用所有已创建的 Widget
-	TArray<UUserWidget*> Loc_ActiveWidgets = GetActiveWidgets();
+	const TArray<TObjectPtr<UUserWidget>>& Loc_ActiveWidgets = GetActiveWidgets();
+
 	for (UUserWidget* Widget : Loc_ActiveWidgets)
 	{
 		Widget->SetIsEnabled(true);
@@ -966,7 +968,8 @@ void UEUSS_WidgetManager::CreateMainWidget()
 
 	if (!IsValid(MainWidget))
 	{
-		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : 主控件加载失败，请检查 MainWidgetPath：%s"), __FUNCTION__, *MainWidgetPath);
+		UE_LOG(LogMetaDataOfAssets, Error, TEXT("[%hs] : 主控件加载失败，请检查 MainWidgetPath：%s"),
+			__FUNCTION__, *MainWidgetPath);
 		return;
 	}
 
@@ -1110,8 +1113,8 @@ void UEUSS_WidgetManager::CloseOldWidget(UEditorUtilityWidgetBlueprint* InBluepr
 
 void UEUSS_WidgetManager::CloseAllWidgets()
 {
-	TArray<UUserWidget*> WidgetsToClose = GetActiveWidgets();
 	TArray<FName> TabIDsToClose;
+	const TArray<TObjectPtr<UUserWidget>>& WidgetsToClose = GetActiveWidgets();
 
 	// 先保存 TabID，因为之后 OnDeinitialize 会进行清理
 	for (UUserWidget* Widget : WidgetsToClose)

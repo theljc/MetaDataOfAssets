@@ -188,11 +188,11 @@ bool FMetaDataOfAssetsMetaDataTest::RunTest(const FString& Parameters)
 	}
 
 	// 临时测试对象不是可保存的注册资产，忽略同步保存产生的预期日志
-	AddExpectedErrorPlain(
+	AddExpectedError(
 		TEXT("SaveLoadedAsset failed: Asset is not registered"),
 		EAutomationExpectedErrorFlags::Contains,
 		0);
-	AddExpectedErrorPlain(
+	AddExpectedError(
 		TEXT("资产保存失败"),
 		EAutomationExpectedErrorFlags::Contains,
 		0);
@@ -379,11 +379,11 @@ bool FMetaDataOfAssetsAssetRegistryTagReferenceCountTest::RunTest(
 	}
 
 	// 临时测试对象不是可保存的注册资产，忽略同步保存产生的预期日志
-	AddExpectedErrorPlain(
+	AddExpectedError(
 		TEXT("SaveLoadedAsset failed: Asset is not registered"),
 		EAutomationExpectedErrorFlags::Contains,
 		0);
-	AddExpectedErrorPlain(
+	AddExpectedError(
 		TEXT("资产保存失败"),
 		EAutomationExpectedErrorFlags::Contains,
 		0);

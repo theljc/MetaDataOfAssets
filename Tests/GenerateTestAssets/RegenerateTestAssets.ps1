@@ -26,10 +26,7 @@ param(
     [string]$LargeRows = "",
 
     # 可选：跳过 4K 贴图生成
-    [switch]$SkipTexture,
-
-    # 可选：即使 4K 贴图已存在也重新导入
-    [switch]$ForceTexture
+    [switch]$SkipTexture
 )
 
 # 任何未处理错误都立即终止，避免带着错误路径继续生成
@@ -132,13 +129,6 @@ if ([string]::IsNullOrWhiteSpace($ProjectPath)) {
 
 # 固定输出目录：<插件>\Content\Tests
 $targetContentDirectory = Join-Path $pluginDirectory "Content\Tests"
-
-# Seed 模板源目录：<插件>\Tests\GenerateTestAssets\Seed
-$sourceSeedDirectory = Join-Path $testsDirectory "Seed"
-
-# Seed 最终输出目录：<插件>\Content\Tests\Seed
-$targetSeedDirectory = Join-Path $targetContentDirectory "Seed"
-
 
 function Resolve-EngineRoot {
     <#
@@ -319,44 +309,60 @@ function Resolve-ProjectPath {
 function Prepare-TestOutput {
     <#
     .SYNOPSIS
-        创建 Content\Tests，并在缺少时复制 Seed 模板资产
+        创建 Content\Tests，并清理脚本生成的全部旧测试资产
+
+    .DESCRIPTION
+        每次运行都删除 Seed、Scale_*、HeavyMeta、LargeAssets
+        随后由 Python 脚本从头生成全部测试资产
     #>
 
-    # 输出目录不存在时创建；已存在时直接复用
+    # 输出根目录不存在时先创建
     New-Item `
         -ItemType Directory `
         -Path $targetContentDirectory `
         -Force | Out-Null
 
-    # Seed 目标目录同样按需创建
-    New-Item `
-        -ItemType Directory `
-        -Path $targetSeedDirectory `
-        -Force | Out-Null
-
-    # 只复制脚本生成所需的两个 Seed 文件
-    $seedFiles = @(
-        "S_TestRow.uasset",
-        "DT_TestSeed.uasset"
+    # 收集固定生成目录和所有 Scale_* 规模目录
+    $generatedDirectories = @(
+        "Seed",
+        "HeavyMeta",
+        "LargeAssets"
     )
-    foreach ($seedFile in $seedFiles) {
-        # 构造模板源路径和目标路径
-        $sourceFile = Join-Path $sourceSeedDirectory $seedFile
-        $targetFile = Join-Path $targetSeedDirectory $seedFile
+    $generatedDirectories += @(
+        Get-ChildItem `
+            -LiteralPath $targetContentDirectory `
+            -Directory `
+            -Filter "Scale_*" `
+            -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Name
+    )
 
-        # Seed 模板缺失说明 Tests 目录不完整，应立即中止
-        if (-not (Test-Path -LiteralPath $sourceFile -PathType Leaf)) {
-            throw "缺少 Seed 模板文件: $sourceFile"
-        }
+    # 规范化根目录，稍后检查所有删除目标都位于 Content\Tests 下
+    $resolvedTestsRoot = [System.IO.Path]::GetFullPath(
+        $targetContentDirectory
+    )
 
-        # 目标已存在时不覆盖，保证已生成结果可以继续增量更新
-        if (Test-Path -LiteralPath $targetFile -PathType Leaf) {
+    foreach ($directoryName in $generatedDirectories) {
+        $targetDirectory = Join-Path $targetContentDirectory $directoryName
+        if (-not (Test-Path -LiteralPath $targetDirectory -PathType Container)) {
             continue
         }
 
-        # 目标不存在时复制，随后由 Unreal 从 Content\Tests 加载
-        Copy-Item -LiteralPath $sourceFile -Destination $targetFile
-        Write-Host "Seed copied: $seedFile"
+        # 递归删除前确认目标严格位于 Content\Tests 内
+        $resolvedTarget = [System.IO.Path]::GetFullPath($targetDirectory)
+        $expectedPrefix = $resolvedTestsRoot + [System.IO.Path]::DirectorySeparatorChar
+        if (
+            -not $resolvedTarget.StartsWith(
+                $expectedPrefix,
+                [System.StringComparison]::OrdinalIgnoreCase
+            )
+        ) {
+            throw "拒绝清理 Content\Tests 之外的目录: $resolvedTarget"
+        }
+
+        # 删除整个生成目录，确保后续不会复用旧资产
+        Remove-Item -LiteralPath $resolvedTarget -Recurse -Force
+        Write-Host "Generated directory removed: $directoryName"
     }
 }
 
@@ -397,7 +403,7 @@ if (Get-Process -Name "UnrealEditor" -ErrorAction SilentlyContinue) {
     throw "请先关闭 Unreal Editor，再重新生成测试资产。"
 }
 
-# 第七步：提前创建 Content\Tests 并准备 Seed，给 Unreal 启动扫描留出目录
+# 第七步：清理全部旧测试资产，确保本次从零重新生成
 Prepare-TestOutput
 
 # 第八步：把可选参数转换为 Python 脚本读取的环境变量
@@ -412,9 +418,6 @@ if (-not [string]::IsNullOrWhiteSpace($LargeRows)) {
 }
 if ($SkipTexture) {
     $env:METADATA_TEST_LARGE_TEXTURE = "0"
-}
-if ($ForceTexture) {
-    $env:METADATA_TEST_FORCE_IMPORT_TEXTURE = "1"
 }
 
 # 第九步：打印解析后的上下文，便于排查跨项目问题

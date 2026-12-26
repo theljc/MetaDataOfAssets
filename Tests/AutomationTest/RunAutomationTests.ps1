@@ -6,22 +6,25 @@
     脚本位于 <插件>\Tests\AutomationTest
     项目路径和插件路径从脚本当前位置向上推导
     引擎路径由 .uproject 的 EngineAssociation、注册表或环境变量定位
-    测试报告写入 <插件>\Saved\Automation\MetaDataOfAssets
+    每次运行的测试报告写入 <插件>\Saved\Automation\MetaDataOfAssets\Runs
 #>
 
 [CmdletBinding()]
 param(
-    # 可选：手动指定 UE 引擎根目录；不传时自动从注册表和环境变量查找
+	 # 可选：手动指定 UE 引擎根目录；不传时自动从注册表和环境变量查找
     [string]$EngineRoot = "",
 
     # 可选：手动指定 .uproject；不传时从插件目录向上推导项目根目录
     [string]$ProjectPath = "",
 
     # Automation Test 名称前缀，默认运行全部 MetaDataOfAssets.Unit 测试
-    [string]$TestFilter = "MetaDataOfAssets.Unit"
+    [string]$TestFilter = "MetaDataOfAssets.Unit",
+
+	# 编辑器进程最长等待秒数，超时强制结束，防止测试跑完后进程挂起导致无限等待
+	[int]$TimeoutSeconds = 120
 )
 
-# 任何未处理错误都立即终止，避免把旧报告误认为本次测试结果
+# 任何未处理错误都立即终止
 $ErrorActionPreference = "Stop"
 
 
@@ -325,24 +328,18 @@ if (-not (Test-Path -LiteralPath $editorCommand -PathType Leaf)) {
     throw "UnrealEditor-Cmd.exe 不存在: $editorCommand"
 }
 
-# 报告写入插件自己的 Saved 目录
-$reportDirectory = Join-Path $pluginRoot "Saved\Automation\MetaDataOfAssets"
+# 每次运行使用独立报告目录，避免把上一轮报告误判为本次结果
+$runId = "{0}_{1}" -f (Get-Date -Format "yyyyMMdd_HHmmss_fff"), $PID
+$reportRootDirectory = Join-Path $pluginRoot "Saved\Automation\MetaDataOfAssets\Runs"
+$reportDirectory = Join-Path $reportRootDirectory $runId
 New-Item -ItemType Directory -Path $reportDirectory -Force | Out-Null
 $reportFile = Join-Path $reportDirectory "index.json"
 
-# 记录旧报告时间，稍后要求本次执行必须刷新 index.json
-$previousReportWriteTime = [DateTime]::MinValue
-if (Test-Path -LiteralPath $reportFile -PathType Leaf) {
-    $previousReportWriteTime = (
-        Get-Item -LiteralPath $reportFile
-    ).LastWriteTimeUtc
-}
-
 # 组装 UnrealEditor-Cmd 测试参数
+# 不传 -TestExit，避免不同版本在报告写出前结束进程或完成后无法退出
 $editorArguments = @(
     $ProjectPath,
     "-ExecCmds=Automation RunTests $TestFilter",
-    "-TestExit=Automation Test Queue Empty",
     "-unattended",
     "-nop4",
     "-nosplash",
@@ -361,56 +358,262 @@ Write-Host "Plugin : $pluginRoot"
 Write-Host "Filter : $TestFilter"
 Write-Host "Reports: $reportDirectory"
 
-# 同步执行 Automation Tests 并等待编辑器命令退出
-& $editorCommand @editorArguments
-$exitCode = $LASTEXITCODE
-
-# 编辑器退出码非零时直接失败
-if ($exitCode -ne 0) {
-    throw "Automation tests failed with editor exit code $exitCode."
+# 按 Windows CommandLineToArgvW 规则转义单个参数：含空格或引号时用双引号包裹，
+# 并对结尾的反斜杠加倍，确保 "-ExecCmds=..." 作为单个参数传入。
+function Quote-ProcessArgument([string]$Argument)
+{
+	if ($Argument -notmatch '[\s"]') { return $Argument }
+	$escaped = $Argument -replace '(\\*)"', '$1$1\"'
+	$escaped = $escaped -replace '(\\*)$', '$1$1'
+	return '"' + $escaped + '"'
 }
 
-# 确认本次运行实际生成了报告文件
-if (-not (Test-Path -LiteralPath $reportFile -PathType Leaf)) {
-    throw "The automation report was not created at '$reportFile'."
-}
+function Read-AutomationReport {
+    <#
+    .SYNOPSIS
+        尝试读取已经完整写入的本次自动化测试报告
 
-# 检查报告时间，确保读取的是本次运行生成的报告
-$reportItem = Get-Item -LiteralPath $reportFile
-if ($reportItem.LastWriteTimeUtc -le $previousReportWriteTime) {
-    throw "The automation report was not refreshed for this run."
-}
+    .DESCRIPTION
+        JSON 文件尚未生成或仍在写入时返回 $null
+        只有 JSON 可以解析且包含结果统计字段时才返回报告对象
+    #>
 
-# 读取本次报告并统计各状态数量
-$report = Get-Content -LiteralPath $reportFile -Raw | ConvertFrom-Json
-$totalTests = [int]$report.succeeded +
-    [int]$report.succeededWithWarnings +
-    [int]$report.failed +
-    [int]$report.notRun
-
-# 输出测试统计结果
-Write-Host "Passed: $($report.succeeded)"
-Write-Host "Passed with warnings: $($report.succeededWithWarnings)"
-Write-Host "Failed: $($report.failed)"
-Write-Host "Not run: $($report.notRun)"
-
-# 没有匹配任何自动化测试时直接失败
-if ($totalTests -eq 0) {
-    throw "The test filter '$TestFilter' did not match any automation tests."
-}
-
-# 收集失败和未运行的测试名称，便于快速定位
-if ([int]$report.failed -ne 0 -or [int]$report.notRun -ne 0) {
-    $failedTests = @(
-        $report.tests |
-            Where-Object {
-                $_.state -eq "Fail" -or $_.state -eq "NotRun"
-            } |
-            ForEach-Object { $_.fullTestPath }
+    param(
+        [string]$Path
     )
-    throw "Automation tests failed: $($failedTests -join ', ')"
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $null
+    }
+
+    try {
+        $content = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+        if ([string]::IsNullOrWhiteSpace($content)) {
+            return $null
+        }
+
+        $candidate = $content | ConvertFrom-Json -ErrorAction Stop
+        foreach ($propertyName in @(
+            "succeeded",
+            "succeededWithWarnings",
+            "failed",
+            "notRun"
+        )) {
+            if ($null -eq $candidate.PSObject.Properties[$propertyName]) {
+                return $null
+            }
+        }
+
+        return $candidate
+    }
+    catch {
+        # 报告可能正在写入，解析失败时留到下一次轮询继续检查
+        return $null
+    }
 }
 
-# 所有测试通过后输出成功信息并以 0 退出
+function Stop-EditorProcessTree {
+    <#
+    .SYNOPSIS
+        结束本次脚本启动的 UnrealEditor-Cmd 及其子进程
+    #>
+
+    param(
+        [System.Diagnostics.Process]$ProcessToStop
+    )
+
+    if ($null -eq $ProcessToStop -or $ProcessToStop.HasExited) {
+        return
+    }
+
+    $taskKill = Join-Path $env:SystemRoot "System32\taskkill.exe"
+    if (Test-Path -LiteralPath $taskKill -PathType Leaf) {
+        & $taskKill /PID $ProcessToStop.Id /T /F | Out-Null
+        if ($ProcessToStop.WaitForExit(5000)) {
+            return
+        }
+    }
+
+    try {
+        if (-not $ProcessToStop.HasExited) {
+            $ProcessToStop.Kill()
+            $ProcessToStop.WaitForExit()
+        }
+    }
+    catch {
+        # 进程可能已在结束过程中消失，清理失败不影响报告判定
+    }
+}
+
+$ArgumentString = (@($editorArguments | ForEach-Object { Quote-ProcessArgument $_ })) -join ' '
+
+Write-Host "Command: $editorCommand $ArgumentString"
+
+$ProcessInfo = New-Object System.Diagnostics.ProcessStartInfo
+$ProcessInfo.FileName = $editorCommand
+$ProcessInfo.Arguments = $ArgumentString
+$ProcessInfo.UseShellExecute = $false
+$ProcessInfo.WorkingDirectory = Split-Path -Parent $ProjectPath
+
+$Process = New-Object System.Diagnostics.Process
+$Process.StartInfo = $ProcessInfo
+$null = $Process.Start()
+
+$PollIntervalMs = 500
+$ReportWaitStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$PendingReportSignature = ""
+$PendingReport = $null
+$Report = $null
+
+while ($ReportWaitStopwatch.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+{
+    $candidateReport = Read-AutomationReport -Path $reportFile
+
+    if ($null -ne $candidateReport)
+    {
+        $reportItem = Get-Item -LiteralPath $reportFile
+        $reportSignature = "{0}:{1}" -f (
+            $reportItem.Length
+        ), (
+            $reportItem.LastWriteTimeUtc.Ticks
+        )
+
+        # 连续两次读取到相同且可解析的报告，确认写入已完成
+        if (
+            $null -ne $PendingReport -and
+            $reportSignature -eq $PendingReportSignature
+        ) {
+            $Report = $candidateReport
+            break
+        }
+
+        $PendingReportSignature = $reportSignature
+        $PendingReport = $candidateReport
+    }
+    else
+    {
+        $PendingReportSignature = ""
+        $PendingReport = $null
+    }
+
+    if ($Process.HasExited)
+    {
+        # 进程退出后不会再追加写入，最后再读取一次完整报告
+        $candidateReport = Read-AutomationReport -Path $reportFile
+        if ($null -ne $candidateReport)
+        {
+            $Report = $candidateReport
+        }
+        break
+    }
+
+    Start-Sleep -Milliseconds $PollIntervalMs
+}
+
+if ($null -eq $Report)
+{
+    $timedOut = (
+        $ReportWaitStopwatch.Elapsed.TotalSeconds -ge $TimeoutSeconds
+    )
+    if (-not $Process.HasExited)
+    {
+        if ($timedOut)
+        {
+            Write-Warning (
+                "Editor did not produce a complete report within " +
+                "$TimeoutSeconds seconds; terminating editor process tree."
+            )
+        }
+        else
+        {
+            Write-Host (
+                "Editor exited without a complete report; " +
+                "cleaning up remaining editor process tree."
+            )
+        }
+        Stop-EditorProcessTree -ProcessToStop $Process
+    }
+
+    if ($timedOut)
+    {
+        throw (
+            "Automation tests timed out after $TimeoutSeconds seconds " +
+            "(report: $reportFile)."
+        )
+    }
+
+    if ($Process.HasExited)
+    {
+        throw (
+            "Editor exited before producing a complete automation report " +
+            "(report: $reportFile)."
+        )
+    }
+
+    throw "Automation report was not available at '$reportFile'."
+}
+
+# 报告已经写出，给引擎一个短暂的自然退出窗口
+$NaturalExitStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+while (
+    -not $Process.HasExited -and
+    $NaturalExitStopwatch.ElapsedMilliseconds -lt 1500
+) {
+    Start-Sleep -Milliseconds 100
+}
+
+if (-not $Process.HasExited)
+{
+    Write-Host (
+        "Automation report was generated but the editor did not exit " +
+        "on its own; terminating editor process tree."
+    )
+    Stop-EditorProcessTree -ProcessToStop $Process
+}
+
+# 测试结果只由报告内容判定，不使用引擎退出码
+$TotalTests = [int]$Report.succeeded +
+	[int]$Report.succeededWithWarnings +
+	[int]$Report.failed +
+	[int]$Report.notRun
+
+Write-Host "Passed: $($Report.succeeded)"
+Write-Host "Passed with warnings: $($Report.succeededWithWarnings)"
+Write-Host "Failed: $($Report.failed)"
+Write-Host "Not run: $($Report.notRun)"
+
+if ($TotalTests -eq 0)
+{
+	throw (
+        "The test filter '$TestFilter' did not match any automation tests. " +
+        "Report: $reportFile"
+    )
+}
+
+# 管道符 | 将测试对象依次传给 Where-Object 和 ForEach-Object
+# $_ 表示当前管道对象，fullTestPath 是测试的完整 Automation 名称
+if ([int]$Report.failed -ne 0 -or [int]$Report.notRun -ne 0)
+{
+    $failedTests = @()
+    if ($null -ne $Report.tests)
+    {
+        $failedTests = @(
+            $Report.tests |
+                Where-Object { $_.state -eq "Fail" -or $_.state -eq "NotRun" } |
+                ForEach-Object { $_.fullTestPath }
+        )
+    }
+
+    $failedDetails = if ($failedTests.Count -gt 0) {
+        $failedTests -join ", "
+    } else {
+        "see report $reportFile"
+    }
+    throw "Automation tests failed: $failedDetails"
+}
+
 Write-Host "Automation tests completed successfully."
+Write-Host "Report: $reportFile"
+
+# exit 0 向调用方明确报告成功
 exit 0

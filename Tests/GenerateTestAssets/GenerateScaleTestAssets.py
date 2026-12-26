@@ -6,7 +6,6 @@ MetaDataOfAssets 测试资产生成脚本
   - 种子模板位于：<插件>/Tests/GenerateTestAssets/Seed
   - 4K 贴图源文件位于：<插件>/Tests/GenerateTestAssets/TestSources/T_Test4K.png
   - 最终生成的资产位于：<插件>/Content/Tests
-  - Unreal 资产路径根为：/<插件名>/Tests
 
 脚本会根据自身位置自动推导插件目录、插件名和项目无关的资产路径
 """
@@ -70,6 +69,16 @@ SOURCE_SEED_DIR = os.path.join(SCRIPT_DIR, "Seed")
 TARGET_SEED_DIR = os.path.join(
     TARGET_CONTENT_DIR, "Seed"
 )
+
+# 每次生成前需要清理的固定生成目录
+GENERATED_DIRECTORY_NAMES = (
+    "Seed",
+    "HeavyMeta",
+    "LargeAssets",
+)
+
+# 规模资产目录统一使用 Scale_ 前缀
+GENERATED_SCALE_DIRECTORY_PREFIX = "Scale_"
 
 
 def log(message):
@@ -143,11 +152,6 @@ BUILD_LARGE_TEXTURE = (
     os.environ.get("METADATA_TEST_LARGE_TEXTURE", "1") != "0"
 )
 
-# 是否强制覆盖已存在的 4K 贴图资产
-FORCE_IMPORT_TEXTURE = (
-    os.environ.get("METADATA_TEST_FORCE_IMPORT_TEXTURE", "0") == "1"
-)
-
 # 缓存常用 Unreal 编辑器资产 API
 assLib = unreal.EditorAssetLibrary
 assetTools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -210,74 +214,96 @@ def ensure_asset_directory(asset_directory):
             )
 
 
-def prepare_output_and_seed():
-    """创建 Content/Tests，并在缺少时复制 Seed 模板资产"""
+def refresh_asset_registry(asset_directory):
+    """强制重新扫描指定 Unreal 资产目录"""
 
-    # 输出目录不存在时自动创建；存在时直接复用
+    registry = unreal.AssetRegistryHelpers.get_asset_registry()
+    registry.scan_paths_synchronous([asset_directory], True)
+
+
+def clean_generated_test_assets():
+    """删除脚本生成的测试资产目录，确保每次都是全量生成"""
+
+    # 输出根目录不存在时创建，后续清理和扫描均以它为边界
     os.makedirs(TARGET_CONTENT_DIR, exist_ok=True)
-    os.makedirs(TARGET_SEED_DIR, exist_ok=True)
+    removed_directories = []
 
-    # Seed 模板必须随 Tests 目录一起保留
-    seed_files = ("S_TestRow.uasset", "DT_TestSeed.uasset")
-    copied_files = []
+    # 先收集待清理目录并关闭目录句柄，再执行递归删除
+    generated_directory_names = []
+    with os.scandir(TARGET_CONTENT_DIR) as entries:
+        for entry in entries:
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            if (
+                entry.name in GENERATED_DIRECTORY_NAMES
+                or entry.name.startswith(
+                    GENERATED_SCALE_DIRECTORY_PREFIX
+                )
+            ):
+                generated_directory_names.append(entry.name)
 
-    # 逐个检查目标 Seed 文件
-    for filename in seed_files:
-        source_path = os.path.join(
-            SOURCE_SEED_DIR, filename
+    # 只清理脚本负责的目录，不碰 Content/Tests 下其他用户内容
+    for directory_name in generated_directory_names:
+        shutil.rmtree(
+            os.path.join(TARGET_CONTENT_DIR, directory_name)
         )
-        target_path = os.path.join(
-            TARGET_SEED_DIR, filename
-        )
+        removed_directories.append(directory_name)
 
-        # 缺少模板时给出明确错误，避免脚本依赖项目私有资源
-        if not os.path.isfile(source_path):
-            raise RuntimeError(
-                f"缺少 Seed 模板文件: {source_path}"
-            )
-
-        # 目标已有资产时不覆盖，确保已有生成结果可以继续增量使用
-        if os.path.isfile(target_path):
-            continue
-
-        # 目标不存在时复制模板，后续由 Unreal 以新路径加载
-        shutil.copy2(source_path, target_path)
-        copied_files.append(filename)
-
-    # 记录 Seed 的复制情况，便于确认是否进行了首次初始化
+    # 目录被删除后强制扫描，清除 AssetRegistry 中对应的旧资产记录
+    refresh_asset_registry(ROOT)
     log(
-        f"SEED_PREPARED target={TARGET_SEED_DIR} "
-        f"copied={copied_files}"
+        f"TESTS_CLEANED target={TARGET_CONTENT_DIR} "
+        f"removed={removed_directories}"
     )
 
 
-def duplicate_or_load_asset(source_path, destination_path):
-    """目标资产不存在时复制，存在时重新加载并复用"""
+def prepare_output_and_seed():
+    """创建 Content/Tests，并复制用于重建 Seed 的目标 RowStruct"""
 
-    # 通过实际磁盘文件判断目标是否存在，避免 AssetRegistry 缓存产生误判
+    # 每次运行都先删除旧的生成结果，避免复用已有资产
+    clean_generated_test_assets()
+
+    # 重新创建 Seed 输出目录
+    os.makedirs(TARGET_SEED_DIR, exist_ok=True)
+
+    # 源 Seed 只需要 S_TestRow，目标 DataTable 由脚本创建
+    source_struct_path = os.path.join(
+        SOURCE_SEED_DIR, "S_TestRow.uasset"
+    )
+    target_struct_path = os.path.join(
+        TARGET_SEED_DIR, "S_TestRow.uasset"
+    )
+
+    # 缺少目标 RowStruct 模板时直接终止，避免后续生成结果无效
+    if not os.path.isfile(source_struct_path):
+        raise RuntimeError(
+            f"缺少 Seed 模板文件: {source_struct_path}"
+        )
+
+    # 每次运行都覆盖目标 S_TestRow，确保 Tests/Seed 是唯一输入来源
+    shutil.copy2(source_struct_path, target_struct_path)
+
+    # 记录 Seed 准备情况，后续会基于目标 S_TestRow 重新创建 DataTable
+    log(
+        f"SEED_PREPARED target={TARGET_SEED_DIR} "
+        f"struct={target_struct_path}"
+    )
+
+
+def create_asset_from_seed(source_path, destination_path):
+    """从本次创建的 Seed 复制出全新的目标资产"""
+
+    # 全量生成完成后目标不应再存在，避免误复用旧资产
     destination_file = asset_path_to_filesystem(
         destination_path
     )
-
-    # 磁盘上已经存在时直接加载，实现幂等增量生成
     if os.path.isfile(destination_file):
-        asset = assLib.load_asset(destination_path)
+        raise RuntimeError(
+            f"目标资产未被清理，无法全量重新生成: "
+            f"{destination_path}"
+        )
 
-        # 若当前 AssetRegistry 尚未收录，主动刷新后再加载一次
-        if asset is None:
-            registry = unreal.AssetRegistryHelpers.get_asset_registry()
-            registry.scan_paths_synchronous([ROOT], True)
-            asset = assLib.load_asset(destination_path)
-
-        # 文件存在但无法加载说明资产损坏或包路径错误
-        if asset is None:
-            raise RuntimeError(
-                f"资产存在但无法加载: {destination_path} "
-                f"file={destination_file}"
-            )
-        return asset
-
-    # 目标不存在时确保父目录存在
+    # 复制前确保目标父目录存在
     os.makedirs(
         os.path.dirname(destination_file), exist_ok=True
     )
@@ -301,6 +327,68 @@ def save_asset(asset, label):
         asset, only_if_is_dirty=False
     ):
         raise RuntimeError(f"保存资产失败: {label}")
+
+
+def load_seed_row_struct():
+    """加载复制到 Content/Tests/Seed 的目标 S_TestRow"""
+
+    # 覆盖磁盘文件后强制扫描，确保加载的是插件目标目录中的资产
+    refresh_asset_registry(SEED_DIR)
+
+    # 优先通过目标资产路径加载 S_TestRow
+    row_struct = assLib.load_asset(STRUCT_PATH)
+    if row_struct is None:
+        row_struct = unreal.load_object(
+            None, f"{STRUCT_PATH}.S_TestRow"
+        )
+
+    # 无法加载目标结构体时终止，避免继续使用错误引用
+    if row_struct is None:
+        raise RuntimeError(
+            f"无法加载目标 S_TestRow: {STRUCT_PATH}"
+        )
+
+    # 确认 S_TestRow 的实际包路径已经指向当前插件
+    expected_struct = f"{STRUCT_PATH}.S_TestRow"
+    actual_struct = row_struct.get_path_name()
+    if actual_struct != expected_struct:
+        raise RuntimeError(
+            f"目标 S_TestRow 路径错误: {actual_struct} "
+            f"!= {expected_struct}"
+        )
+
+    return row_struct
+
+
+def rebuild_seed_data_table(row_struct):
+    """使用目标 S_TestRow 重新创建目标 DT_TestSeed"""
+
+    # 通过 DataTableFactory 绑定目标结构体，可跨 UE 版本稳定创建
+    factory = unreal.DataTableFactory()
+    factory.set_editor_property("struct", row_struct)
+
+    # 在目标 Seed 目录创建全新的 DataTable 资产
+    seed = assetTools.create_asset(
+        "DT_TestSeed",
+        SEED_DIR,
+        unreal.DataTable,
+        factory,
+    )
+    if seed is None:
+        raise RuntimeError(
+            f"无法创建目标种子 DataTable: {SEED_PATH}"
+        )
+
+    # 保存并重新扫描，确保 RowStruct 引用已经写入磁盘
+    save_asset(seed, SEED_PATH)
+    refresh_asset_registry(SEED_DIR)
+
+    # 输出重建结果，便于确认目标引用已经修复
+    log(
+        f"SEED_REBUILT asset={SEED_PATH} "
+        f"struct={row_struct.get_path_name()}"
+    )
+    return seed
 
 
 def verify_seed():
@@ -387,8 +475,8 @@ def create_scale_set(count):
         # 构造目标路径，例如 /MetaDataOfAssets/Tests/Scale_100/DT_00000
         destination = f"{directory}/DT_{index:05d}"
 
-        # 不存在则复制种子，存在则直接复用
-        asset = duplicate_or_load_asset(
+        # 每轮都从本次创建的 Seed 复制全新资产
+        asset = create_asset_from_seed(
             SEED_PATH, destination
         )
 
@@ -428,8 +516,8 @@ def create_heavy_metadata_set():
         # 构造目标资产路径
         destination = f"{directory}/DT_HeavyMeta_{tag_count}"
 
-        # 复制种子或加载已存在的目标资产
-        asset = duplicate_or_load_asset(
+        # 每轮都从本次创建的 Seed 复制全新资产
+        asset = create_asset_from_seed(
             SEED_PATH, destination
         )
 
@@ -459,7 +547,7 @@ def create_heavy_metadata_set():
     long_value_path = (
         f"{directory}/DT_LongValue_100KB"
     )
-    long_value_asset = duplicate_or_load_asset(
+    long_value_asset = create_asset_from_seed(
         SEED_PATH, long_value_path
     )
 
@@ -499,8 +587,8 @@ def create_large_row_data_tables():
         )
         destination = f"{directory}/{asset_name}"
 
-        # 复制种子或加载已有目标 DataTable
-        asset = duplicate_or_load_asset(
+        # 每轮都从本次创建的 Seed 复制全新 DataTable
+        asset = create_asset_from_seed(
             SEED_PATH, destination
         )
 
@@ -589,17 +677,10 @@ def resolve_texture_source():
 def import_large_texture():
     """把 4K PNG 导入为 /插件名/Tests/LargeAssets/T_Test4K"""
 
-    # 计算目标资产路径和对应的磁盘文件路径
+    # 计算目标资产所在的 Unreal 目录
     directory = f"{ROOT}/LargeAssets"
     asset_path = f"{directory}/T_Test4K"
-    target_file = asset_path_to_filesystem(
-        asset_path
-    )
-
-    # 目标 .uasset 已存在且未要求强制覆盖时直接跳过
-    if os.path.isfile(target_file) and not FORCE_IMPORT_TEXTURE:
-        log(f"LARGE_TEXTURE_EXISTS asset={asset_path}")
-        return
+    target_file = asset_path_to_filesystem(asset_path)
 
     # 查找源 PNG；找不到时直接报错，避免静默漏生成 4K 资产
     source_file = resolve_texture_source()
@@ -609,7 +690,7 @@ def import_large_texture():
             "Tests/TestSources/T_Test4K.png 存在"
         )
 
-    # 导入前确保目标资产目录存在
+    # 导入前确保目标资产目录存在，每次运行都会重新导入
     ensure_asset_directory(directory)
 
     # 构造 Unreal 官方导入任务，并指定目标包名和自动保存
@@ -625,8 +706,7 @@ def import_large_texture():
     assetTools.import_asset_tasks([task])
 
     # 主动刷新目标目录的 AssetRegistry，消除新导入资产的缓存延迟
-    registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    registry.scan_paths_synchronous([directory], True)
+    refresh_asset_registry(directory)
 
     # 优先通过 EditorAssetLibrary 加载新资产
     imported = assLib.load_asset(asset_path)
@@ -715,9 +795,12 @@ def validate():
             f"DT_LargeRows_{row_count // 1000}K"
         )
         table = assLib.load_asset(path)
-        rows = (
-            table.get_row_names() if table else []
-        )
+        rows = []
+        if table is not None:
+            rows = list(
+                unreal.DataTableFunctionLibrary
+                .get_data_table_row_names(table)
+            )
         if len(rows) != row_count:
             raise RuntimeError(
                 f"大 DataTable 行数错误: {path} "
@@ -758,12 +841,14 @@ def main():
         f"large_rows={LARGE_ROW_COUNTS}"
     )
 
-    # 创建 Content/Tests，并在必要时复制 Seed 模板
+    # 清理旧生成结果，创建 Content/Tests 并同步目标 S_TestRow
     prepare_output_and_seed()
 
-    # 让 AssetRegistry 在加载 Seed 前重新扫描目标目录
-    registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    registry.scan_paths_synchronous([ROOT], True)
+    # 加载复制后的目标 S_TestRow
+    row_struct = load_seed_row_struct()
+
+    # 使用目标 S_TestRow 创建目标 DT_TestSeed
+    rebuild_seed_data_table(row_struct)
 
     # 校验种子资产及其 RowStruct 路径
     verify_seed()
@@ -781,7 +866,7 @@ def main():
     if LARGE_ROW_COUNTS:
         create_large_row_data_tables()
 
-    # 生成或强制重新导入 4K 贴图
+    # 每次重新导入 4K 贴图
     if BUILD_LARGE_TEXTURE:
         import_large_texture()
 
