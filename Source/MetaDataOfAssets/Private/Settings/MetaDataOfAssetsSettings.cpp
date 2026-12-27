@@ -28,9 +28,11 @@ void UMetaDataOfAssetsSettings::LoadFromPluginConfig()
 	UE_LOG(LogMetaDataOfAssets, Log, TEXT("[%hs] : 已从插件配置文件加载：%s"), __FUNCTION__, *ConfigFilePath);
 }
 
-void UMetaDataOfAssetsSettings::SetEnableDebug(bool bInEnableDebug)
+void UMetaDataOfAssetsSettings::SetEnableDebug(const bool bInEnableDebug)
 {
 	bEnableDebug = bInEnableDebug;
+	DebugSetting.bPrintToScreen = bInEnableDebug;
+	DebugSetting.bPrintToLog = bInEnableDebug;
 	// 更新配置文件
 	TryUpdateDefaultConfigFile(GetConfigFilePath());
 }

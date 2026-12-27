@@ -51,7 +51,7 @@ void UEUSS_WidgetManager::Initialize(FSubsystemCollectionBase& Collection)
 	SetMainWidgetPath();
 
 	// 是否启用调试
-	GetEnableDebugSetting() ? EnableDebug() : DisableDebug();
+	GetEnableDebug() ? EnableDebug() : DisableDebug();
 	
 	UE_LOG(LogMetaDataOfAssets, Log, TEXT("[%hs] : 初始化完成"), __FUNCTION__);
 }
@@ -469,6 +469,14 @@ void UEUSS_WidgetManager::AddToChildNode(UUserWidget* InParentWidget, UUserWidge
 	
 	UE_LOG(LogMetaDataOfAssets, Log, TEXT("[%hs] : %s 被添加为 %s 的子节点"),
 		__FUNCTION__, *InChildWidget->GetName(), *InParentWidget->GetName());
+}
+
+bool UEUSS_WidgetManager::GetEnableDebug()
+{
+	const UMetaDataOfAssetsSettings* Settings = GetDefault<UMetaDataOfAssetsSettings>();
+	if (!Settings) return false;
+	
+	return Settings->bEnableDebug;
 }
 
 TArray<UUserWidget*> UEUSS_WidgetManager::GetAllDescendants(UUserWidget* InWidget)
@@ -994,14 +1002,6 @@ void UEUSS_WidgetManager::CreateMainWidget()
 	SpawnRegisteredTabByID_Custom(SpawnContext);
 }
 
-bool UEUSS_WidgetManager::GetEnableDebugSetting()
-{
-	const UMetaDataOfAssetsSettings* Settings = GetDefault<UMetaDataOfAssetsSettings>();
-	if (!Settings) return false;
-	
-	return Settings->bEnableDebug;
-}
-
 UUserWidget* UEUSS_WidgetManager::CreateUserWidget(TSubclassOf<UUserWidget> InWidgetClass, const FInstancedStruct& InParams)
 {
 	if (!GEditor)
@@ -1080,6 +1080,14 @@ UEditorUtilityWidget* UEUSS_WidgetManager::CreateEditorUtilityWidget(UEditorUtil
 		__FUNCTION__, *Widget->GetName());
 	
 	return Widget;
+}
+
+FDebugSetting UEUSS_WidgetManager::GetDebugSetting()
+{
+	const UMetaDataOfAssetsSettings* Settings = GetDefault<UMetaDataOfAssetsSettings>();
+	if (!Settings) return FDebugSetting();
+	
+	return Settings->DebugSetting;
 }
 
 void UEUSS_WidgetManager::AddToActiveWidgets(UUserWidget* InWidget)
@@ -1174,13 +1182,10 @@ void UEUSS_WidgetManager::CloseAllWidgets()
 void UEUSS_WidgetManager::DisableDebug()
 {
 	UMetaDataOfAssetsSettings* PluginSettings = GetMutableDefault<UMetaDataOfAssetsSettings>();
-	if (!GEngine || !GEditor || !PluginSettings) return;
-
-	UWorld* World = GEditor->GetWorld();
-	if (!World) return;
+	if (!GEngine || !PluginSettings) return;
 
 	// 关闭 LogMetaDataOfAssets 分类的日志
-	GEngine->Exec(World, TEXT("log LogMetaDataOfAssets off"));
+	GEngine->Exec(nullptr, TEXT("log LogMetaDataOfAssets off"));
 
 	// 关闭 PrintString
 	PluginSettings->SetEnableDebug(false);
@@ -1189,13 +1194,10 @@ void UEUSS_WidgetManager::DisableDebug()
 void UEUSS_WidgetManager::EnableDebug()
 {
 	UMetaDataOfAssetsSettings* PluginSettings = GetMutableDefault<UMetaDataOfAssetsSettings>();
-	if (!GEngine || !GEditor || !PluginSettings) return;
-
-	UWorld* World = GEditor->GetWorld();
-	if (!World) return;
+	if (!GEngine || !PluginSettings) return;
 
 	// 开启 LogMetaDataOfAssets 分类的日志
-	GEngine->Exec(World, TEXT("log LogMetaDataOfAssets all"));
+	GEngine->Exec(nullptr, TEXT("log LogMetaDataOfAssets all"));
 
 	// 开启 PrintString
 	PluginSettings->SetEnableDebug(true);
