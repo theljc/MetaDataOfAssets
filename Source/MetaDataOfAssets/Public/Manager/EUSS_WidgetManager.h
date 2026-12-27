@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "EditorUtilitySubsystem.h"
 #include "InstancedStruct.h"
+#include "Settings/MetaDataOfAssetsSettings.h"
 #include "EUSS_WidgetManager.generated.h"
 
 class SDockTab;
@@ -136,9 +137,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	UEditorUtilityWidget* CreateEditorUtilityWidget(UEditorUtilityWidgetBlueprint* InBlueprint, FInstancedStruct InParams);
 
-	// 从配置中获取是否启用调试设置
+	// 从项目设置中获取调试配置
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "MetaDataOfAssets")
-	bool GetEnableDebugSetting();
+	FDebugSetting GetDebugSetting();
 	
 	// 创建树的根节点
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
@@ -147,7 +148,10 @@ public:
 	// 往树中添加子节点
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	void AddToChildNode(UUserWidget* InParentWidget, UUserWidget* InChildWidget);
-
+	
+	
+	// 获取是否启用调试设置
+	bool GetEnableDebug();
 	
 	// 注册主控件
 	void RegisterMainWidgetTab();

@@ -14,12 +14,30 @@ struct FScanDirectorySetting
 	GENERATED_BODY()
 
 	// 扫描路径
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets", meta = (ContentDir, DisplayName = "Directory"))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets", meta = (ContentDir))
 	FDirectoryPath Directory;
 
 	// 是否递归
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets", meta = (DisplayName = "Recursive"))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets")
 	bool bRecursive = false;
+};
+
+USTRUCT(BlueprintType)
+struct FDebugSetting
+{
+	GENERATED_BODY()
+	
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets")
+	bool bPrintToScreen = true;
+	
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets")
+	bool bPrintToLog = true;
+	
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets")
+	FLinearColor TextColor = FLinearColor(0.0, 0.66, 1.0);
+	
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "MetaDataOfAssets")
+	float Duration = 2.f;
 };
 
 
@@ -47,6 +65,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "MetaDataOfAssets", meta = (ClampMin = "1", ClampMax = "32"))
 	int32 SyncBatchSize = 32;
 	
+	// 调试配置
+	UPROPERTY(Config, EditAnywhere, Category = "MetaDataOfAssets")
+	FDebugSetting DebugSetting;
+	
 	// 是否启用调试
 	UPROPERTY(Config)
 	bool bEnableDebug = true;
@@ -56,7 +78,7 @@ public:
 	FString MainWidgetPath;
 
 	// 设置是否启用打印字符串
-	void SetEnableDebug(bool bInEnablePrintString);
+	void SetEnableDebug(const bool bInEnableDebug);
 	
 	// 更新配置文件
 	void SetMainWidgetPath(const FString& InMainWidgetPath);

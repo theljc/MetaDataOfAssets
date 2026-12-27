@@ -48,6 +48,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "MetaDataOfAssets")
 	static TArray<FName> CalcIntersectionOfMetaData(const TArray<UObject*>& InAssets);
 	
+	// 根据 SoftObjectPath 获得对应的 FAssetData
+	UFUNCTION(BlueprintPure, Category = "MetaDataOfAssets")
+	static TArray<FAssetData> GetAssetDataFromSoftObjectPaths(const TArray<FSoftObjectPath>& InPaths);
+	
 	// 按 Key 升序排序 Map
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	static TMap<int32, UObject*> SortMapByKeyAsc(const TMap<int32, UObject*>& InSourceMap);
@@ -56,12 +60,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
 	static UUserWidget* GetEntryWidgetFromItem(const UListView* InListView, const UObject* InItem);
 	
-	// 根据 SoftObjectPath 获得对应的 FAssetData
-	UFUNCTION(BlueprintPure, Category = "MetaDataOfAssets")
-	static TArray<FAssetData> GetAssetDataFromSoftObjectPaths(const TArray<FSoftObjectPath>& InPaths);
-	
 	// 根据资产名称对资产数组进行排序
-	UFUNCTION(BlueprintPure, Category = "MetaDataOfAssets")
-	static void SortByAssetName(TArray<FAssetData>& Assets, EAssetRegistrySortOrder SortOrder);
+	UFUNCTION(BlueprintCallable, Category = "MetaDataOfAssets")
+	static void SortByAssetName(UPARAM(Ref) TArray<FAssetData>& Assets, EAssetRegistrySortOrder SortOrder);
 	
 };
