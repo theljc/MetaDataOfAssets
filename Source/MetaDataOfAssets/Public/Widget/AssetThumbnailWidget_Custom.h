@@ -32,7 +32,7 @@ enum class EThumbnailColorStripOrientation_BlueprintType_Custom : uint8
 	VerticalRightEdge,
 };
 
-DECLARE_DYNAMIC_DELEGATE_RetVal(FText, FGetHighlightTextDelegate);
+DECLARE_DYNAMIC_DELEGATE_RetVal(FText, FGetHighlightTextDelegate_Custom);
 
 /**
  * 参照 5.8 的 FAssetThumbnailWidgetSettings
@@ -65,7 +65,7 @@ struct FAssetThumbnailWidgetSettings_Custom
 	
 	// 指定标签或 Hint 中需要高亮的文本
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Custom")
-	FGetHighlightTextDelegate HighlightedTextDelegate;
+	FGetHighlightTextDelegate_Custom HighlightedTextDelegate;
 	
 	// Hint 文本的颜色和不透明度
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Custom", meta = (EditCondition = "bAllowHintText", EditConditionHides))

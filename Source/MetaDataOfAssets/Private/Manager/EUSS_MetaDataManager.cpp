@@ -6,6 +6,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Engine/AssetManagerSettings.h"
+#include "Global/MetaDataOfAssetsGlobal.h"
 #include "Log/MetaDataOfAssetsLogChannel.h"
 #include "Misc/Paths.h"
 #include "Task/FAssetBatchTask.h"
@@ -569,19 +570,57 @@ void UEUSS_MetaDataManager::SyncAsset(UObject* InAsset)
 	}
     
 	// 根据保存的快照，更新 AssetTagStates
-	UpdateAssetTagStates(InAsset);
-    
+	const FMetaDataUpdateResult UpdateResult = UpdateAssetTagStates(InAsset);
+
+#if METADATAOFASSETS_ENGINE_VERSION_AT_LEAST(5, 2)
+	
+	if (UpdateResult.bAssetChanged)
+	{
+		// 资产元数据对比快照发生了变化，必须进行保存
+		if (!UEditorAssetLibrary::SaveLoadedAsset(InAsset, false))
+		{
+			UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] : 资产保存失败: %s"),
+				__FUNCTION__, *InAsset->GetPathName());
+			
+		#if METADATAOFASSETS_ENGINE_VERSION_AT_LEAST(5, 4)
+			// 保存失败时至少刷新资产注册表的搜索数据
+			FModuleManager::LoadModuleChecked<FAssetRegistryModule>(
+				TEXT("AssetRegistry")).Get().AssetUpdateTags(
+					InAsset,
+					EAssetRegistryTagsCaller::Fast);
+		#else
+			FModuleManager::LoadModuleChecked<FAssetRegistryModule>(
+				TEXT("AssetRegistry")).Get().AssetFullyUpdateTags(InAsset);
+		#endif
+			
+		}
+	}
+	else if (UpdateResult.bRegistryTagsChanged)
+	{
+		
+	#if METADATAOFASSETS_ENGINE_VERSION_AT_LEAST(5, 4)
+		// 扫描资产时，不保存资产
+		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(
+			TEXT("AssetRegistry")).Get().AssetUpdateTags(
+				InAsset,
+				EAssetRegistryTagsCaller::Fast);
+	#else
+		FModuleManager::LoadModuleChecked<FAssetRegistryModule>(
+			TEXT("AssetRegistry")).Get().AssetFullyUpdateTags(InAsset);
+	#endif
+		
+	}
+	
+#else
+	
 	// 5.1 版本没有 AssetFullyUpdateTags 或 AssetUpdateTags，只能强制保存资产
 	if (!UEditorAssetLibrary::SaveLoadedAsset(InAsset, false))
 	{
-		UE_LOG(
-		   LogMetaDataOfAssets,
-		   Warning,
-		   TEXT("[%hs] : 资产保存失败: %s"),
-		   __FUNCTION__,
-		   *InAsset->GetPathName());
+		UE_LOG(LogMetaDataOfAssets, Warning, TEXT("[%hs] : 资产保存失败: %s"),
+			__FUNCTION__, *InAsset->GetPathName());
 	}
-    
+#endif
+	
 	OnAssetSynced.Broadcast(InAsset);
 }
 

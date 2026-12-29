@@ -17,6 +17,7 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "Widgets/SNullWidget.h"
 #include "Misc/ScopeExit.h"
+#include "Global/MetaDataOfAssetsGlobal.h"
 
 
 FEUWTabSpawnContext::FEUWTabSpawnContext()
@@ -207,6 +208,60 @@ bool UEUSS_WidgetManager::RegisterTab_Custom(const FEUWTabSpawnContext& InSpawnC
 		UEditorUtilityWidgetBlueprint* Blueprint = InSpawnContext.Blueprint.Get();
 		if (!Blueprint) return false;
 		
+#if METADATAOFASSETS_ENGINE_VERSION_AT_LEAST(5, 6)
+
+		// 判断是否是 Nomad Tab
+		if (Blueprint->ShouldSpawnAsNomadTab())
+		{
+			// Nomad Tab 由 FGlobalTabmanager 管理，需要先注销 LevelEditorTabManager 中对应的 TabSpawner
+			if (LevelEditorTabManager->HasTabSpawner(InSpawnContext.TabID))
+			{
+				LevelEditorTabManager->UnregisterTabSpawner(InSpawnContext.TabID);
+			}
+
+			if (!FGlobalTabmanager::Get()->HasTabSpawner(InSpawnContext.TabID))
+			{
+				FGlobalTabmanager::Get()->RegisterNomadTabSpawner(
+				   InSpawnContext.TabID,
+				   FOnSpawnTab::CreateUObject(
+					  this,
+					  &UEUSS_WidgetManager::OnSpawnEUWTab,
+					  InSpawnContext.TabID
+				   )
+				)
+				.SetDisplayName(Blueprint->GetTabDisplayName())
+				.SetMenuType(ETabSpawnerMenuType::Hidden); // 在 Tools 分类中隐藏此控件
+   
+				Blueprint->SetRegistrationName(InSpawnContext.TabID);
+			}
+		}
+		else
+		{
+			// 非 Nomad Tab 由 LevelEditorTabManager 管理，需要先注销 FGlobalTabmanager 中对应的 TabSpawner
+			if (FGlobalTabmanager::Get()->HasTabSpawner(InSpawnContext.TabID))
+			{
+				FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(InSpawnContext.TabID);
+			}
+
+			if (!LevelEditorTabManager->HasTabSpawner(InSpawnContext.TabID))
+			{
+				LevelEditorTabManager->RegisterTabSpawner(
+				   InSpawnContext.TabID,
+				   FOnSpawnTab::CreateUObject(
+					  this,
+					  &UEUSS_WidgetManager::OnSpawnEUWTab,
+					  InSpawnContext.TabID
+				   )
+				)
+				.SetDisplayName(Blueprint->GetTabDisplayName())
+				.SetMenuType(ETabSpawnerMenuType::Hidden); // 在 Tools 分类中隐藏此控件
+   
+				Blueprint->SetRegistrationName(InSpawnContext.TabID);
+			}
+		}
+		
+#else
+		
 		// 是否已注册
 		if (!LevelEditorTabManager->HasTabSpawner(InSpawnContext.TabID))
 		{
@@ -228,6 +283,8 @@ bool UEUSS_WidgetManager::RegisterTab_Custom(const FEUWTabSpawnContext& InSpawnC
 
 			Blueprint->SetRegistrationName(InSpawnContext.TabID);
 		}
+		
+#endif
 		
 		RegisteredTabs.Add(InSpawnContext.TabID, Blueprint);
 		

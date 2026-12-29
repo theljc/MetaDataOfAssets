@@ -24,28 +24,6 @@
 			]
 		}
 	],
-	"LocalizationTargets": [
-		{
-			"Name": "MetaDataPlugin_DisplayNameAndCategory",
-			"LoadingPolicy": "Editor",
-			"ConfigGenerationPolicy": "Never"
-		},
-		{
-			"Name": "MetaDataPlugin_ToolTip",
-			"LoadingPolicy": "Editor",
-			"ConfigGenerationPolicy": "Never"
-		},
-		{
-			"Name": "MetaDataPlugin_TextFiles",
-			"LoadingPolicy": "Editor",
-			"ConfigGenerationPolicy": "Never"
-		},
-		{
-			"Name": "MetaDataPlugin_Package",
-			"LoadingPolicy": "Editor",
-			"ConfigGenerationPolicy": "Never"
-		}
-	],
 	"Plugins": [
 		{
 			"Name": "StructUtils",
@@ -54,6 +32,24 @@
 		{
 			"Name": "EditorScriptingUtilities",
 			"Enabled": true
+		}
+	],
+	"LocalizationTargets": [
+		{
+			"Name": "MetaDataPlugin_DisplayNameAndCategory",
+			"LoadingPolicy": "Editor"
+		},
+		{
+			"Name": "MetaDataPlugin_ToolTip",
+			"LoadingPolicy": "Editor"
+		},
+		{
+			"Name": "MetaDataPlugin_TextFiles",
+			"LoadingPolicy": "Editor"
+		},
+		{
+			"Name": "MetaDataPlugin_Package",
+			"LoadingPolicy": "Editor"
 		}
 	]
 }
