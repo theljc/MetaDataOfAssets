@@ -4,12 +4,12 @@
  * 使用方法参照 "MetaDataOfAssets\Tests\AutomationTest\README.md"
  */
 
-#include "Misc/AutomationTest.h"
-
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Settings/MetaDataOfAssetsSettings.h"
+
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMetaDataOfAssetsConfigPathTest,

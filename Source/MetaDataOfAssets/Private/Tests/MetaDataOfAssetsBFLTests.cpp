@@ -4,19 +4,15 @@
  * 使用方法参照 "MetaDataOfAssets\Tests\AutomationTest\README.md"
  */
 
-#include "Misc/AutomationTest.h"
-#include "Runtime/Launch/Resources/Version.h"
-
-// 判断 UE 版本是否大于等于指定版本
-#define METADATAOFASSETS_ENGINE_VERSION_AT_LEAST(Major, Minor) \
-	((ENGINE_MAJOR_VERSION > (Major)) || (ENGINE_MAJOR_VERSION == (Major) && ENGINE_MINOR_VERSION >= (Minor)))
-
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Misc/AutomationTest.h"
 #include "Engine/DataTable.h"
 #include "Global/MetaDataOfAssetsBFL.h"
+#include "Global/MetaDataOfAssetsGlobal.h"
 #include "UObject/MetaData.h"
 #include "UObject/Package.h"
+
 
 namespace MetaDataOfAssetsTest
 {
